@@ -99,8 +99,8 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var adjusterWidth: Double = 9.25
     public var adjusterDepth: Double = 11.4
     public var adjusterLength: Double = 60.0
-    /// No longer used: the spoke-wheel recess takes its size from the board's cutout. Kept for old project files.
-    public var wheelDiameter: Double = 19.0
+    /// Spoke wheel diameter: the recess must be deep enough, and the board's cutout wide enough, to take it.
+    public var wheelDiameter: Double = 20.0
     /// Spoke-wheel recess depth below the gluing face; its length and width match the board's cutout.
     public var wheelDepth: Double = 18.0
     /// Headstock access: channel width and length past the nut.
@@ -121,6 +121,12 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     /// Where the rod starts, from the end of the board: the back wall of the spoke-wheel recess, which matches
     /// the board's cutout depth.
     public func trussRodStart(notch: Double) -> Double { notch }
+
+    /// How deep the spoke-wheel recess must go: the wheel turns on the rod's centre line (the middle of the
+    /// adjuster end), plus 1 mm clearance below it.
+    public var wheelDepthNeeded: Double {
+        max(adjusterDepth, trussRodDepth) - max(adjusterWidth, trussRodWidth) / 2 + wheelDiameter / 2 + 1
+    }
 
     /// The rod length used: the set length, or 440 mm for scales of 25" and over, 420 mm below.
     public func rodLength(scale: Double) -> Double {
@@ -163,6 +169,13 @@ public struct NeckParameters: Codable, Equatable, Sendable {
             }
             if trussRod == .spokeWheel {
                 let L = FretboardLayout(board)
+                if wheelDepth < wheelDepthNeeded - 1e-9 {
+                    e.append(String(format: "The wheel recess must go at least %.1f mm down to take a %.0f mm spoke wheel.", wheelDepthNeeded, wheelDiameter))
+                }
+                if board.hasSpokeWheelTrussRod, board.cutoutWidth < wheelDiameter - 1e-9 {
+                    e.append(String(format: "The board's cutout (%.1f mm wide) is narrower than the %.0f mm spoke wheel: widen it in the Designer tab.", board.cutoutWidth, wheelDiameter))
+                }
+                if wheelDepth >= heelDepth - t - 4 { e.append("The wheel recess leaves less than 4 mm of wood under it at the heel.") }
                 let end = trussRodStart(notch: L.notchDepth) + rodLength(scale: board.scaleLength)
                 if end > L.xNut - 5 {
                     e.append(String(format: "The %.0f mm rod runs to %.0f mm from the nut: it needs to stop at least 5 mm short. Use a shorter rod.",

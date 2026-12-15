@@ -248,6 +248,17 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         #expect(wheel.x1 == 6 && wheel.y0 == -11 && wheel.y1 == 11)
     }
 
+    /// A 20 mm wheel fits the default 18 mm recess; a shallower recess or a narrower cutout is reported.
+    @Test func wheelMustFit() {
+        let b = FretboardParameters()
+        var n = NeckParameters()
+        #expect(n.wheelDiameter == 20 && n.wheelDepthNeeded <= n.wheelDepth && n.problems(board: b).isEmpty)
+        n.wheelDepth = 15
+        #expect(n.problems(board: b).contains { $0.contains("20 mm spoke wheel") })
+        n.wheelDepth = 18; n.wheelDiameter = 22
+        #expect(n.problems(board: b).contains { $0.contains("narrower than the 22 mm") })
+    }
+
     /// A set length overrides the scale; one too long for the neck is reported.
     @Test func rodTooLongIsReported() {
         var b = FretboardParameters(); b.scaleLength = 628.65
