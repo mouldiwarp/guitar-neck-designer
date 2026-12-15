@@ -23,7 +23,7 @@ enum GCodeHub {
 
     /// The address passed in, else the one in settings, else this Mac.
     static func resolvedAddress(_ override: String? = nil) -> String {
-        let s = (override ?? UserDefaults.standard.string(forKey: urlKey) ?? "").trimmingCharacters(in: .whitespaces)
+        let s = (override ?? AppIdentity.defaults.string(forKey: urlKey) ?? "").trimmingCharacters(in: .whitespaces)
         return s.isEmpty ? defaultURL : s
     }
 

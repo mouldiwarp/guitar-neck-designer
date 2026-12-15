@@ -13,7 +13,7 @@ final class AppDefaults: ObservableObject {
 
     static var url: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Fretboard Modeller/defaults.json")
+        return base.appendingPathComponent(AppIdentity.supportFolder + "/defaults.json")
     }
 
     private init() {

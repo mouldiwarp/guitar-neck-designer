@@ -15,6 +15,11 @@
 # Output: release/Fretboard-Modeller-<version>.zip, a notarized, stapled app ready to publish.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Neck beta branch: not for release.
+if [ -z "${I_AM_RELEASING_THE_MAIN_APP:-}" ]; then
+  echo "This is the neck beta copy: it is not released from here. Use ./make_neck_beta.sh to try it." >&2
+  exit 1
+fi
 
 VERSION="${1:?usage: SIGN_IDENTITY=... scripts/release.sh <version>}"
 : "${SIGN_IDENTITY:?set SIGN_IDENTITY to your Developer ID Application certificate name}"

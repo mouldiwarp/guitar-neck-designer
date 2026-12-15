@@ -3,6 +3,12 @@
 # so Spotlight can find it. Usage: ./make_app.sh [destination-dir]
 set -euo pipefail
 cd "$(dirname "$0")"
+# Neck beta branch: this script would replace the released app in ~/Applications. Use ./make_neck_beta.sh.
+if [ -z "${I_AM_RELEASING_THE_MAIN_APP:-}" ]; then
+  echo "This is the neck beta copy: make_app.sh would overwrite the released Fretboard Modeller." >&2
+  echo "Run ./make_neck_beta.sh instead (installs \"Fretboard Modeller Neck Beta.app\" alongside it)." >&2
+  exit 1
+fi
 DEST="${1:-$HOME/Applications}"
 # Release builds: SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" signs with the hardened runtime and a
 # secure timestamp, which notarization requires. UNIVERSAL=1 builds for Apple Silicon and Intel. BUNDLE_ID overrides

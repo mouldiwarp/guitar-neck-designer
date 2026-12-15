@@ -7,7 +7,7 @@ struct SettingsView: View {
     @ObservedObject private var defaults = AppDefaults.shared
     @State private var frets = ""
     @State private var doubles = ""
-    @AppStorage(GCodeHub.urlKey) private var hubURL = ""
+    @AppStorage(GCodeHub.urlKey, store: AppIdentity.defaults) private var hubURL = ""
 
     private typealias KP<V> = WritableKeyPath<DefaultsFile, V>
     private let P = \DefaultsFile.project

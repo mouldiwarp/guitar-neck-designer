@@ -20,6 +20,8 @@ public struct ProjectFile: Codable, Equatable, Sendable {
     public var inlay = InlayCutSettings()
     public var trace = InlayTracer.Options()
     public var image: SourceImage?
+    /// The neck (Neck Beta). Files without it get the default neck; the released app ignores it.
+    public var neck = NeckParameters()
 
     public init() {}
 

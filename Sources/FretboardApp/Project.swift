@@ -25,10 +25,10 @@ final class ProjectController: ObservableObject {
     /// architecture). It is seeded from the system list the first time.
     private var storedRecents: [String] {
         get {
-            if let s = UserDefaults.standard.stringArray(forKey: Self.recentsKey) { return s }
-            return NSDocumentController.shared.recentDocumentURLs.map(\.path)
+            if let s = AppIdentity.defaults.stringArray(forKey: Self.recentsKey) { return s }
+            return AppIdentity.isNeckBeta ? [] : NSDocumentController.shared.recentDocumentURLs.map(\.path)
         }
-        set { UserDefaults.standard.set(newValue, forKey: Self.recentsKey) }
+        set { AppIdentity.defaults.set(newValue, forKey: Self.recentsKey) }
     }
 
     func refreshRecents() {
@@ -70,6 +70,7 @@ final class ProjectController: ObservableObject {
         p.inlay = markers.inlay
         p.trace = markers.trace
         p.image = markers.imageData.map { .init(name: markers.sourceName, png: $0) }
+        p.neck = neck
         return p
     }
 
@@ -77,6 +78,7 @@ final class ProjectController: ObservableObject {
         markers.restore(image: p.image, trace: p.trace, dots: p.dots, inlay: p.inlay)
         model.params = p.params
         model.markers = p.markers
+        neck = p.neck
         toolpath.settings = p.cnc
         toolpath.clear()
         // An inlay mode with no artwork would show nothing: start from the bundled default, which can be replaced.
@@ -97,7 +99,20 @@ final class ProjectController: ObservableObject {
         guard confirmDiscard(action: "starting a new project") else { return }
         apply(AppDefaults.shared.template)
         url = nil
+        ownsFile = false
         saved = snapshot()
+    }
+
+    /// Whether the open file was written by this beta (it has a neck section). The beta never saves over a file
+    /// the released app wrote: Save asks for a new name instead, so the original stays as it was.
+    private(set) var ownsFile = false
+
+    /// The neck's settings (saved with the project).
+    @Published var neck = NeckParameters()
+
+    /// The file has a top-level "neck" key: the beta wrote it.
+    static func hasNeck(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["neck"] != nil
     }
 
     func openWithPanel() {
@@ -120,9 +135,11 @@ final class ProjectController: ObservableObject {
 
     private func load(_ u: URL) {
         do {
-            let p = try ProjectFile.decode(Data(contentsOf: u))
+            let data = try Data(contentsOf: u)
+            let p = try ProjectFile.decode(data)
             apply(p)
             url = u
+            ownsFile = Self.hasNeck(data)
             saved = snapshot()
             noteRecent(u)
         } catch {
@@ -132,7 +149,7 @@ final class ProjectController: ObservableObject {
 
     @discardableResult
     func save() -> Bool {
-        guard let u = url else { return saveAs() }
+        guard let u = url, ownsFile || !AppIdentity.isNeckBeta else { return saveAs() }
         return write(to: u)
     }
 
@@ -140,9 +157,23 @@ final class ProjectController: ObservableObject {
     func saveAs() -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.fretboardProject]
-        panel.nameFieldStringValue = url?.lastPathComponent
+        if let u = url, AppIdentity.isNeckBeta, !ownsFile {
+            // A file from the released app: suggest a separate copy beside it.
+            panel.directoryURL = u.deletingLastPathComponent()
+            panel.nameFieldStringValue = u.deletingPathExtension().lastPathComponent + " + neck." + ProjectFile.fileExtension
+            panel.message = "This project was saved by Fretboard Modeller. The neck beta saves a separate copy and leaves the original unchanged."
+        }
+        panel.nameFieldStringValue = !panel.nameFieldStringValue.isEmpty ? panel.nameFieldStringValue : url?.lastPathComponent
             ?? String(format: "Fretboard %.0fmm %d frets.%@", model.params.scaleLength, model.params.fretCount, ProjectFile.fileExtension)
         guard panel.runModal() == .OK, let u = panel.url else { return false }
+        if AppIdentity.isNeckBeta, FileManager.default.fileExists(atPath: u.path),
+           let d = try? Data(contentsOf: u), !Self.hasNeck(d) {
+            let a = NSAlert()
+            a.messageText = "“\(u.lastPathComponent)” was saved by Fretboard Modeller."
+            a.informativeText = "The neck beta does not replace files from the released app. Choose another name."
+            a.runModal()
+            return false
+        }
         return write(to: u)
     }
 
@@ -150,7 +181,7 @@ final class ProjectController: ObservableObject {
         let p = snapshot()
         do {
             try p.encoded().write(to: u, options: .atomic)
-            url = u; saved = p
+            url = u; saved = p; ownsFile = true
             noteRecent(u)
             return true
         } catch {
