@@ -67,6 +67,7 @@ struct NeckView: View {
     @State private var preset: ViewPreset = .iso
     @State private var presetToken = 0
     @State private var showBoard = true
+    @AppStorage("neckShowSection") private var showSection = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,6 +84,9 @@ struct NeckView: View {
                             Text("BUILDING…").font(Theme.caption(10)).tracking(1).foregroundStyle(Theme.amber).padding(10)
                         }
                     }
+                if showSection {
+                    NeckSectionPane().frame(width: 380).gmCard()
+                }
             }
             .padding(10)
             HStack(spacing: 14) {
@@ -93,6 +97,7 @@ struct NeckView: View {
                 }
                 Rectangle().fill(Theme.gold.opacity(0.25)).frame(width: 1, height: 20)
                 LatchButton(title: "BOARD", on: showBoard, tint: Theme.haze) { showBoard.toggle() }.frame(width: 62)
+                LatchButton(title: "SECTION", on: showSection, tint: Theme.haze) { showSection.toggle() }.frame(width: 72)
                 Spacer()
                 Text("Drag to orbit · ⌘ + scroll or pinch to zoom").font(Theme.heading(10.5)).foregroundStyle(Theme.dim)
                 BigLampButton(title: "EXPORT NECK STL", systemImage: "square.and.arrow.up",
@@ -142,6 +147,34 @@ struct NeckSetupPanel: View {
     @EnvironmentObject var project: ProjectController
     @EnvironmentObject var neckStore: NeckStore
 
+    @State private var showTrace = false
+
+    private var templateMenu: some View {
+        HStack {
+            FieldCaption("Start from")
+            Spacer()
+            Menu {
+                ForEach(CarveTemplate.families, id: \.self) { f in
+                    Section(f) {
+                        ForEach(CarveTemplate.library.filter { $0.family == f }) { t in
+                            Button(String(format: "%@  ·  %.1f / %.1f mm", t.name, t.depthFirst, t.depthTwelfth)) { t.apply(to: &project.neck) }
+                        }
+                    }
+                }
+                Divider()
+                Button("Import traced sections…") { showTrace = true }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("NECK TEMPLATES").font(Theme.caption(10.5)).tracking(0.8).foregroundStyle(Theme.amber)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Theme.gold)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3).contentShape(Rectangle()).gmWell()
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        }
+        .sheet(isPresented: $showTrace) { TraceImportSheet().environmentObject(store).environmentObject(project) }
+    }
+
     private var shapes: [HeadstockShape] { HeadstockLibrary.all(board: store.layout, neck: project.neck) }
 
     private func isDepth(_ extra: Double) -> Bool {
@@ -158,11 +191,36 @@ struct NeckSetupPanel: View {
                 NumberField(title: "Depth at 12th fret (with board)", value: $project.neck.depthTwelfthFret)
                 HStack(spacing: 4) {
                     ForEach(NeckParameters.CarveProfile.allCases, id: \.self) { c in
-                        LatchButton(title: c == .round ? "ROUND (V TO U)" : "GM4 CURVE",
-                                    on: project.neck.profile == c) { project.neck.profile = c }
+                        LatchButton(title: c == .round ? "ROUND" : c == .gm4 ? "GM4" : "TEMPLATE / TRACED",
+                                    on: project.neck.profile == c) {
+                            if c == .curves && project.neck.carveStations.isEmpty, let t = CarveTemplate.library.first {
+                                t.apply(to: &project.neck)
+                            } else { project.neck.profile = c }
+                        }
                     }
                 }
-                if project.neck.profile == .round {
+                templateMenu
+                if project.neck.profile == .curves {
+                    HStack {
+                        FieldCaption("Carve")
+                        Spacer()
+                        Text(project.neck.carveName.isEmpty ? "Custom" : project.neck.carveName)
+                            .font(Theme.caption(10.5)).foregroundStyle(Theme.amber).lineLimit(1)
+                    }
+                    if let t = CarveTemplate.library.first(where: { "\($0.family) · \($0.name)" == project.neck.carveName }) {
+                        Text(t.note).font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    } else if !project.neck.carveStations.isEmpty {
+                        Text("Sections at fret " + project.neck.carveStations.map { String(format: "%g", $0.fret) }.joined(separator: ", ") + ", blended between.")
+                            .font(.system(size: 10)).foregroundStyle(Theme.dim)
+                    }
+                    NumberField(title: "Fullness (0 = as drawn)", value: $project.neck.carveFullness, unit: "")
+                    Text("Fullness: + fuller toward a U, − slimmer toward a V. The depths above set the size; the shape keeps.")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    Button { showTrace = true } label: {
+                        Label("Import traced sections…", systemImage: "scribble.variable").font(Theme.heading(11))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Theme.gold)
+                } else if project.neck.profile == .round {
                     NumberField(title: "Shape at 1st fret", value: $project.neck.shapeFirstFret, unit: "")
                     NumberField(title: "Shape at 12th fret", value: $project.neck.shapeTwelfthFret, unit: "")
                     Text("Shape: 1.5 V · 2 C (oval) · 2.5 full C · 3.5+ U (chunky)")

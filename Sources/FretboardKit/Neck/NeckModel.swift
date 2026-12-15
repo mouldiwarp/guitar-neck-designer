@@ -138,8 +138,40 @@ public struct NeckModel {
             let m2 = g >= 0 ? m + g * (1 - m) * 0.8 : m + g * (m - 0.5)
             return Self.bezier(y, hw: hw, depth: d, shoulder: s, across: k2, down: m2)
         }
+        if p.profile == .curves, !p.carveStations.isEmpty {
+            let r = abs(y) / hw
+            guard r < 1 else { return s }
+            return s + (d - s) * curveFraction(x, r: r, bass: y > 0)
+        }
         let n = max(1.2, min(5, along(p.shapeFirstFret, p.shapeTwelfthFret, x)))
         return Self.superellipse(y, hw: hw, depth: d, n: n, shoulder: s)
+    }
+
+    /// X of a fret, fractional frets allowed.
+    func fretX(_ f: Double) -> Double {
+        board.xNut - (board.params.scaleLength - board.params.scaleLength / pow(2, f / 12))
+    }
+
+    /// Curves carve: the depth fraction (1 centre line, 0 shoulder) at r of the half-width, blended between the
+    /// stations either side of x, held beyond the first and last; then the fullness applied.
+    func curveFraction(_ x: Double, r: Double, bass: Bool) -> Double {
+        let st = p.carveStations.sorted { $0.fret < $1.fret }
+        func at(_ s: CarveStation) -> Double { CarveStation.value(bass ? s.bass : s.treble, at: r) }
+        var f: Double
+        // x falls toward the heel as the fret number rises.
+        if st.count == 1 || x >= fretX(st[0].fret) { f = at(st[0]) }
+        else if x <= fretX(st[st.count - 1].fret) { f = at(st[st.count - 1]) }
+        else {
+            var i = 0
+            while i < st.count - 2 && x < fretX(st[i + 1].fret) { i += 1 }
+            let xa = fretX(st[i].fret), xb = fretX(st[i + 1].fret)
+            let u = abs(xa - xb) < 1e-6 ? 0 : (xa - x) / (xa - xb)
+            f = at(st[i]) + (at(st[i + 1]) - at(st[i])) * u
+        }
+        let g = max(-1, min(1, p.carveFullness))
+        guard abs(g) > 1e-9, f > 0 else { return f }
+        // Fullness bends the curve toward its ends: + raises the middle (fuller), - drops it (slimmer).
+        return f <= 1 ? pow(f, pow(2, -1.5 * g)) : f
     }
 
     /// Quadratic Bézier half-section from the centre (0, depth) to the shoulder (hw, s), its middle pole at

@@ -19,6 +19,8 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         /// The GM4 neck's carve: each side a quadratic Bézier from the centre to the shoulder, as lofted in the
         /// GM4 FreeCAD model. Fuller toward the heel, a little more tapered at the nut; a soft ridge on the centre line.
         case gm4
+        /// Curves at one or more frets, from a template or a traced drawing (`carveStations`).
+        case curves
     }
 
     // MARK: Carve
@@ -29,6 +31,13 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     /// GM4 depths below the board (no board), measured from the FreeCAD models: at the 1st and 12th frets.
     /// The GM8 Horizon is the same shape, 1 mm deeper.
     public static let gm4Depths = (first: 16.05, twelfth: 16.9)
+
+    /// Curves carve: the half-sections at the frets they were taken at, blended along the neck (fret order).
+    public var carveStations: [CarveStation] = []
+    /// Curves carve: 0 as given; up to +1 fuller, down to -1 slimmer (toward a V).
+    public var carveFullness: Double = 0
+    /// Curves carve: where the curves came from (template name or "Traced"), shown in the panel.
+    public var carveName: String = ""
 
     /// Neck depth with the fretboard, at the 1st and 12th frets.
     public var depthFirstFret: Double = 21.0
@@ -143,6 +152,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if depthTwelfthFret - t < 8 { e.append("The neck at the 12th fret must be at least 8 mm deeper than the board.") }
         if !(1.2...5).contains(shapeFirstFret) || !(1.2...5).contains(shapeTwelfthFret) { e.append("Profile shape must be between 1.2 (V) and 5 (square).") }
         if profile == .gm4, !(-1...1).contains(gm4Fullness) { e.append("GM4 fullness must be between -1 and 1.") }
+        if profile == .curves {
+            if carveStations.isEmpty { e.append("Pick a carve template or import a traced profile for the curves carve.") }
+            if carveStations.contains(where: { !$0.isValid }) { e.append("A carve curve is damaged: pick a template or import it again.") }
+            if !(-1...1).contains(carveFullness) { e.append("Carve fullness must be between -1 and 1.") }
+        }
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }
         if !headstockAngled {
