@@ -78,7 +78,7 @@ func headstockThickness(angled: Bool, angle: Double) {
     let board = FretboardLayout(FretboardParameters())
     var n = NeckParameters()
     n.headstockAngled = true
-    n.headstock = "builtin.threeAndThree"
+    n.headstock = "builtin.threePlusThreeCAD"
     let s = shapes(board, n).first { $0.id == n.headstock }!
     var marked = NeckModel(board: board, neck: n, shape: s)
     let m = try marked.mesh()

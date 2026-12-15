@@ -53,7 +53,7 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     // MARK: Headstock
 
     /// Id of a shape in the headstock library.
-    public var headstock: String = "builtin.paddle"
+    public var headstock: String = "builtin.gm4"
     /// Angled (tilted back from the neck plane) or flat (Fender style).
     public var headstockAngled: Bool = false
     /// Angled headstocks: the angle back from the neck plane, degrees. Kept while flat, so switching back restores it.

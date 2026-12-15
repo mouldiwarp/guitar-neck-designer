@@ -67,65 +67,14 @@ public struct HeadstockShape: Sendable, Equatable, Identifiable {
     }
 }
 
-/// The shapes shipped with the app: plain, generic outlines to start from. Imported sketches join them.
+/// The shapes shipped with the app, from the CAD folder: 6 Inline (the GM4), its reverse, and 3+3. Imported sketches join them.
 public enum HeadstockLibrary {
     public typealias P = SIMD2<Double>
 
     static func smooth(_ t: Double) -> Double { let c = min(1, max(0, t)); return c * c * (3 - 2 * c) }
-    static func flare(_ u: Double, _ u0: Double, _ u1: Double, _ a: Double, _ b: Double) -> Double {
-        a + (b - a) * smooth((u - u0) / (u1 - u0))
-    }
-    static func samples(_ u0: Double, _ u1: Double, step: Double = 2) -> [Double] {
-        let n = max(1, Int(ceil((u1 - u0) / step)))
-        return (0...n).map { u0 + (u1 - u0) * Double($0) / Double(n) }
-    }
-    /// Half an ellipse round the tip from (u, vLow) to (u, vHigh), bulging `reach` toward +u.
-    static func tip(_ u: Double, _ vLow: Double, _ vHigh: Double, reach: Double) -> [P] {
-        let c = (vLow + vHigh) / 2, r = (vHigh - vLow) / 2
-        return (1..<24).map { k in
-            let a = -Double.pi / 2 + Double.pi * Double(k) / 24
-            return P(u + reach * cos(a), c + r * sin(a))
-        }
-    }
-    /// A closed outline from its treble edge v(u) < 0, a tip and its bass edge v(u) > 0, starting a little behind
-    /// u = 0 so it always crosses there.
-    static func outline(length: Double, treble: (Double) -> Double, bass: (Double) -> Double, tip: [P]) -> [P] {
-        let us = [-5.0] + samples(0, length)
-        return us.map { P($0, treble($0)) } + tip + us.reversed().map { P($0, bass($0)) }
-    }
-
     /// The built-in shapes for a neck whose half-width at the nut end is `a`, with `ledge` of straight neck first.
     public static func builtins(a: Double, ledge: Double) -> [HeadstockShape] {
-        let L = ledge
-        // Paddle: flares to a wide, round-ended blank. Room for any tuner layout.
-        let paddleW = 42.0, paddleLen = L + 170
-        let paddle = HeadstockShape(
-            id: "builtin.paddle", name: "Paddle (3+3)",
-            outline: outline(length: paddleLen,
-                             treble: { -flare($0, L, L + 45, a, paddleW) },
-                             bass: { flare($0, L, L + 45, a, paddleW) },
-                             tip: tip(paddleLen, -paddleW, paddleW, reach: 22)),
-            holes: [60.0, 95, 130].flatMap { u in [HeadstockShape.Hole(center: P(L + u, -30)), HeadstockShape.Hole(center: P(L + u, 30))] })
-
-        // Three and three: wide at the first tuners, narrowing toward a shallow notched top.
-        let tl = L + 170.0
-        func half(_ u: Double) -> Double { flare(u, L, L + 50, a, 45) - max(0, u - (L + 50)) * 0.06 }
-        let e = half(tl)
-        let notch: [P] = [P(tl + 5, -e + 6), P(tl + 9, -22), P(tl + 7, -10), P(tl + 4, 0), P(tl + 7, 10), P(tl + 9, 22), P(tl + 5, e - 6)]
-        let threeThree = HeadstockShape(
-            id: "builtin.threeAndThree", name: "Three + three",
-            outline: outline(length: tl, treble: { -half($0) }, bass: { half($0) }, tip: notch),
-            holes: [60.0, 93, 126].flatMap { u in [HeadstockShape.Hole(center: P(L + u, -31)), HeadstockShape.Hole(center: P(L + u, 31))] })
-
-        // Six in line: leans to the bass side, tuners in a row, narrowing to a round tip.
-        let sl = L + 185.0
-        func treble6(_ u: Double) -> Double { -(a + 6 * smooth((u - L) / 40)) + max(0, u - (L + 60)) * 0.1 }
-        func bass6(_ u: Double) -> Double { flare(u, L, L + 45, a, 58) }
-        let six = HeadstockShape(
-            id: "builtin.sixInline", name: "Six in line",
-            outline: outline(length: sl, treble: treble6, bass: bass6, tip: tip(sl, treble6(sl), bass6(sl), reach: 20)),
-            holes: (0..<6).map { HeadstockShape.Hole(center: P(L + 50 + 25 * Double($0), 34)) })
-        return [paddle, threeThree, six] + gm4(a: a, ledge: L) + [threePlusThree(a: a, ledge: L)]
+        gm4(a: a, ledge: ledge) + [threePlusThree(a: a, ledge: ledge)]
     }
 
     /// The GM4 headstock (gm4-type-v1-alternate-truss-rod.FCStd): six in line, a straight bass edge carrying the
@@ -145,7 +94,7 @@ public enum HeadstockLibrary {
     /// The 3+3 headstock (CAD folder "3+3-Headstock", body V2): symmetric, drawn for a 43 mm nut,
     /// 150.5 mm long and 94 mm wide, with 6 mm tuner holes as drawn.
     static func threePlusThree(a: Double, ledge L: Double) -> HeadstockShape {
-        HeadstockShape(id: "builtin.threePlusThreeCAD", name: "3+3 (CAD)", outline: cadRing(h33Outline, a: a, ledge: L),
+        HeadstockShape(id: "builtin.threePlusThreeCAD", name: "3+3", outline: cadRing(h33Outline, a: a, ledge: L),
                        holes: h33Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 6) })
     }
 
@@ -185,8 +134,8 @@ public enum HeadstockLibrary {
         // neck edges are moved out (or in) to meet this neck's width, fading away over the first 35 mm.
         let ring = cadRing(gm4Outline, a: a, ledge: L)
         let holes = gm4Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 7.5) }
-        let normal = HeadstockShape(id: "builtin.gm4", name: "GM4", outline: ring, holes: holes)
-        let reverse = HeadstockShape(id: "builtin.gm4Reverse", name: "GM4 reverse",
+        let normal = HeadstockShape(id: "builtin.gm4", name: "6 Inline", outline: ring, holes: holes)
+        let reverse = HeadstockShape(id: "builtin.gm4Reverse", name: "6 Inline (reverse)",
                                      outline: ring.map { P($0.x, -$0.y) },
                                      holes: holes.map { HeadstockShape.Hole(center: P($0.center.x, -$0.center.y), diameter: $0.diameter) })
         return [normal, reverse]
