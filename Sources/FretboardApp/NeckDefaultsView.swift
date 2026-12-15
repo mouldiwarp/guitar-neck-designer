@@ -207,7 +207,7 @@ struct NeckDefaultsView: View {
             num("Face below neck face", \.headstockDrop)
             num("Step-down curve radius", \.headstockDropRadius)
             num("Back curve starts (nut → 1st fret)", \.headstockBackBlend, "%")
-            num("Straight past the nut", \.nutLedge)
+            NutLedgeField(override: Binding(get: { neck.nutLedgeOverride }, set: { defaults.file.project.neck.nutLedgeOverride = $0 }), fenderNut: board.fenderNut)
             flag("Mirror (left-handed)", \.headstockMirrored)
         }
     }
@@ -365,5 +365,32 @@ struct DerivedField: View {
         .help("Not editable here. \(source).")
         .accessibilityElement(children: .combine)
         .accessibilityHint("Read only")
+    }
+}
+
+/// "Straight past the nut": automatic (5 mm for a Les Paul style nut on the neck, 0 for a Fender nut in a slot in
+/// the board) until typed over; AUTO goes back to automatic.
+struct NutLedgeField: View {
+    @Binding var override: Double?
+    let fenderNut: Bool
+
+    private var auto: Double { fenderNut ? 0 : NeckParameters.gibsonNutLedge }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            NumberField(title: "Straight past the nut",
+                        value: Binding(get: { override ?? auto }, set: { override = $0 }))
+            HStack(alignment: .top, spacing: 8) {
+                Text(override == nil
+                     ? (fenderNut ? "Automatic: 0 mm, as the Fender-style nut sits in a slot in the board."
+                                  : String(format: "Automatic: %.0f mm, room for a Les Paul style nut on the neck. 0 with a Fender-style nut slot (Fretboard Designer).", NeckParameters.gibsonNutLedge))
+                     : String(format: "Set by hand. Automatic would be %.0f mm.", auto))
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if override != nil {
+                    LatchButton(title: "AUTO", on: false, height: 20) { override = nil }.frame(width: 54)
+                }
+            }
+        }
     }
 }

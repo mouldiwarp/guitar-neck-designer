@@ -1,23 +1,18 @@
 #!/bin/zsh
-# Builds a release binary, wraps it in "Fretboard Modeller.app" and installs it to ~/Applications
+# Builds a release binary, wraps it in "Neck Modeller.app" and installs it to ~/Applications
+# (beside Fretboard Modeller 1.x, which it leaves alone)
 # so Spotlight can find it. Usage: ./make_app.sh [destination-dir]
 set -euo pipefail
 cd "$(dirname "$0")"
-# Neck beta branch: this script would replace the released app in ~/Applications. Use ./make_neck_beta.sh.
-if [ -z "${I_AM_RELEASING_THE_MAIN_APP:-}" ]; then
-  echo "This is the neck beta copy: make_app.sh would overwrite the released Fretboard Modeller." >&2
-  echo "Run ./make_neck_beta.sh instead (installs \"Fretboard Modeller Neck Beta.app\" alongside it)." >&2
-  exit 1
-fi
 DEST="${1:-$HOME/Applications}"
 # Release builds: SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" signs with the hardened runtime and a
 # secure timestamp, which notarization requires. UNIVERSAL=1 builds for Apple Silicon and Intel. BUNDLE_ID overrides
 # the bundle identifier. With none of these set it makes an ad-hoc signed, single-architecture local build.
 SIGN="${SIGN_IDENTITY:--}"
-BUNDLE_ID="${BUNDLE_ID:-local.fretboard.modeller}"
-VERSION="${VERSION:-1.0}"
+BUNDLE_ID="${BUNDLE_ID:-local.neck.modeller}"
+VERSION="${VERSION:-2.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
-APP="$DEST/Fretboard Modeller.app"
+APP="$DEST/Neck Modeller.app"
 
 ARCH_FLAGS=()
 [ "${UNIVERSAL:-0}" = 1 ] && ARCH_FLAGS=(--arch arm64 --arch x86_64)
@@ -35,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Fretboard Modeller</string>
-  <key>CFBundleDisplayName</key><string>Fretboard Modeller</string>
+  <key>CFBundleName</key><string>Neck Modeller</string>
+  <key>CFBundleDisplayName</key><string>Neck Modeller</string>
   <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>FretboardApp</string>
@@ -50,12 +45,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>UTExportedTypeDeclarations</key><array><dict>
     <key>UTTypeIdentifier</key><string>local.fretboard.project</string>
-    <key>UTTypeDescription</key><string>Fretboard Modeller Project</string>
+    <key>UTTypeDescription</key><string>Neck Modeller Project</string>
     <key>UTTypeConformsTo</key><array><string>public.json</string></array>
     <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>fretboard</string></array></dict>
   </dict></array>
   <key>CFBundleDocumentTypes</key><array><dict>
-    <key>CFBundleTypeName</key><string>Fretboard Modeller Project</string>
+    <key>CFBundleTypeName</key><string>Neck Modeller Project</string>
     <key>CFBundleTypeRole</key><string>Editor</string>
     <key>LSHandlerRank</key><string>Owner</string>
     <key>LSItemContentTypes</key><array><string>local.fretboard.project</string></array>

@@ -77,8 +77,14 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var headstockBackBlend: Double = 100
     /// Mirror the shape across the centre line (left-handed).
     public var headstockMirrored: Bool = false
-    /// Length of neck between the end of the board (or the nut) and where the headstock begins.
-    public var nutLedge: Double = 0
+    /// Length of neck between the end of the board and where the headstock begins, if set by hand. nil = automatic:
+    /// `gibsonNutLedge` for a nut that sits on the neck past the board (Les Paul style), 0 for a Fender nut in a
+    /// slot in the board.
+    public var nutLedgeOverride: Double? = nil
+    /// Room for a Les Paul style nut sitting on the neck past the end of the board.
+    public static let gibsonNutLedge = 5.0
+    /// The straight past the nut in use: as set, or automatic for the board's nut.
+    public func nutLedge(fenderNut: Bool) -> Double { nutLedgeOverride ?? (fenderNut ? 0 : Self.gibsonNutLedge) }
 
     // MARK: Truss rod and reinforcement
 
@@ -152,7 +158,7 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if !(10...100).contains(headstockBackBlend) {
             e.append("The back curve must start between 10% and 100% of the way from the nut to the 1st fret.")
         }
-        if nutLedge < 0 { e.append("The straight past the nut can't be negative.") }
+        if (nutLedgeOverride ?? 0) < 0 { e.append("The straight past the nut can't be negative.") }
         if trussRod != .none {
             if trussRodDepth >= depthFirstFret - t - 4 { e.append("The truss rod channel leaves less than 4 mm of wood behind it at the 1st fret.") }
             if adjusterWidth < trussRodWidth || adjusterDepth < trussRodDepth {

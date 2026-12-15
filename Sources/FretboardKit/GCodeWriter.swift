@@ -6,7 +6,7 @@ public enum GCodeWriter {
     public static func write(_ t: Toolpath, params: FretboardParameters? = nil) -> String {
         let s = t.settings
         var out: [String] = []
-        out.append("; Fretboard Modeller - \(s.machine.title)")
+        out.append("; Neck Modeller - \(s.machine.title)")
         if let p = params {
             out.append(String(format: "; Scale %.1f mm, %d frets, nut %.2f mm, last fret %.2f mm, thickness %.2f mm",
                               p.scaleLength, p.fretCount, p.nutWidth, p.lastFretWidth, p.thickness))

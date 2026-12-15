@@ -148,23 +148,34 @@ struct AppShell: View {
         selection = tab
     }
 
+    private func tabs(icons: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases) { tab in
+                TabButton(tab: tab, icon: icons, selected: tab == selection, enabled: tab.isEnabled(store)) { select(tab) }
+            }
+        }
+        .fixedSize()
+    }
+
     private var header: some View {
         HStack(spacing: 14) {
             FretboardGlyph().frame(width: 20, height: 16)
-            Text("FRETBOARD MODELLER").font(Theme.headingBold(15)).tracking(2.5).foregroundStyle(Theme.offwhite)
+            Text(AppIdentity.name.uppercased()).font(Theme.headingBold(15)).tracking(2.5).foregroundStyle(Theme.offwhite)
+                .lineLimit(1).fixedSize()
             HStack(spacing: 4) {
                 Text(project.title).font(Theme.heading(11.5)).foregroundStyle(Theme.text.opacity(0.85)).lineLimit(1)
                 if project.isDirty { LedDot(on: true, color: Theme.amber, size: 6).help("Unsaved changes (⌘S to save)") }
             }
             .frame(maxWidth: 160, alignment: .leading)
-            HStack(spacing: 4) {
-                ForEach(AppTab.allCases) { tab in
-                    TabButton(tab: tab, selected: tab == selection, enabled: tab.isEnabled(store)) { select(tab) }
-                }
+            .fixedSize(horizontal: true, vertical: false)
+            // Tab names are never cut short: in a narrower window the icons go. Each tab's subtitle is its tooltip,
+            // so the tabs never shift when the selection changes.
+            ViewThatFits(in: .horizontal) {
+                tabs(icons: true)
+                tabs(icons: false)
             }
-            Text(selection.subtitle).font(Theme.heading(11.5)).foregroundStyle(Theme.dim).lineLimit(1)
-            Spacer()
-            selection.status
+            .frame(maxWidth: .infinity, alignment: .leading)
+            selection.status.fixedSize()
         }
         .padding(.horizontal, 14)
         .frame(height: 40)
@@ -175,6 +186,7 @@ struct AppShell: View {
 
 private struct TabButton: View {
     let tab: AppTab
+    var icon = true
     let selected: Bool
     let enabled: Bool
     let action: () -> Void
@@ -182,17 +194,17 @@ private struct TabButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: tab.systemImage).font(.system(size: 11))
-                Text(tab.title.uppercased()).font(Theme.caption(10.5)).tracking(0.8).lineLimit(1)
+                if icon { Image(systemName: tab.systemImage).font(.system(size: 11)) }
+                Text(tab.title.uppercased()).font(Theme.caption(10.5)).tracking(0.8).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, icon ? 10 : 8)
             .frame(minHeight: 24)
             .foregroundStyle(selected ? Theme.obsidian : Theme.text.opacity(enabled ? 0.8 : 0.3))
             .background(LampFace(on: selected, tint: Theme.accent))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(enabled ? tab.title : "\(tab.title) needs a valid model. Fix the Fretboard Designer inputs first.")
+        .help(enabled ? "\(tab.title): \(tab.subtitle)" : "\(tab.title) needs a valid model. Fix the Fretboard Designer inputs first.")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

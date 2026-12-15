@@ -161,7 +161,7 @@ public enum HeadstockLibrary {
 extension HeadstockLibrary {
     /// Every shape on offer for a neck: the built-ins, then `extra` (imported sketches).
     public static func all(board: FretboardLayout, neck: NeckParameters, extra: [HeadstockShape] = []) -> [HeadstockShape] {
-        builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: neck.nutLedge) + extra
+        builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: neck.nutLedge(fenderNut: board.params.fenderNut)) + extra
     }
 }
 

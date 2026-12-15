@@ -270,7 +270,7 @@ struct NeckSetupPanel: View {
                      ? "Tuner holes: 6 mm, for 6 mm posts and a 6 mm end mill. Each post is set across so its string runs straight through the nut, from the string layout in Markers."
                      : "Tuner holes: 6 mm, for 6 mm posts and a 6 mm end mill, where the shape has them.")
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                NumberField(title: "Straight past the nut", value: $project.neck.nutLedge)
+                NutLedgeField(override: $project.neck.nutLedgeOverride, fenderNut: store.params.fenderNut)
                 LampCheck(text: "Mirror (left-handed)", on: $project.neck.headstockMirrored)
 
                 SectionLabel("Truss rod").padding(.top, 4)

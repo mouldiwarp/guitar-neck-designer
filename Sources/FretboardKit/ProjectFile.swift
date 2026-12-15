@@ -20,7 +20,7 @@ public struct ProjectFile: Codable, Equatable, Sendable {
     public var inlay = InlayCutSettings()
     public var trace = InlayTracer.Options()
     public var image: SourceImage?
-    /// The neck (Neck Beta). Files without it get the default neck; the released app ignores it.
+    /// The neck. Files without it (from Fretboard Modeller 1.x) get the default neck; 1.x ignores it.
     public var neck = NeckParameters()
 
     public init() {}
@@ -38,7 +38,7 @@ public struct ProjectFile: Codable, Equatable, Sendable {
             throw CocoaError(.fileReadCorruptFile)
         }
         if let v = savedObject["version"] as? Int, v > currentVersion {
-            throw CocoaError(.fileReadUnsupportedScheme, userInfo: [NSLocalizedDescriptionKey: "This project was saved by a newer version of Fretboard Modeller."])
+            throw CocoaError(.fileReadUnsupportedScheme, userInfo: [NSLocalizedDescriptionKey: "This project was saved by a newer version of Neck Modeller."])
         }
         let defaults = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ProjectFile())) as! [String: Any]
         var merged = merge(defaults, savedObject)

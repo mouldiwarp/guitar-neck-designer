@@ -39,7 +39,7 @@ public struct NeckModel {
         x1 = board.fretX(1)
         x12 = board.fretX(min(12, board.params.fretCount))
         xEnd = board.xEnd
-        xBreak = board.xEnd + neck.nutLedge
+        xBreak = board.xEnd + neck.nutLedge(fenderNut: board.params.fenderNut)
         self.strings = strings
         var s = neck.headstockMirrored ? shape.mirrored() : shape
         if s.inlineTuners { s.holes = Self.posts(s.holes, board: board, strings: strings) }

@@ -4,7 +4,7 @@ import simd
 @testable import FretboardKit
 
 private func shapes(_ board: FretboardLayout, _ n: NeckParameters) -> [HeadstockShape] {
-    HeadstockLibrary.builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: n.nutLedge)
+    HeadstockLibrary.builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: n.nutLedge(fenderNut: board.params.fenderNut))
 }
 
 /// Holes through the solid, from its Euler characteristic (one closed surface).
@@ -108,7 +108,8 @@ func heelFlatToHalfwayBetween15And16(scale: Double, profile: NeckParameters.Carv
     let n = NeckParameters()
     #expect(n.headstockDrop == 9 && n.headstockDropRadius == 39)
     let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
-    let x0 = board.xEnd, len = (39.0 * 39 - 30 * 30).squareRoot()
+    let x0 = model.xBreak, len = (39.0 * 39 - 30 * 30).squareRoot()
+    #expect(abs(x0 - board.xEnd - 5) < 1e-9)  // a Les Paul style nut: 5 mm straight first
     #expect(model.topZ(x0 - 1, 0) == 0)
     #expect(abs(model.topZ(x0 + len, 0) + 9) < 1e-9)
     #expect(model.topZ(x0 + 100, 0) == -9)
@@ -204,7 +205,8 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
     /// The 3+3 from the CAD folder: 150.5 mm past the nut, 94 mm wide, symmetric, six 6 mm holes; builds closed.
     @Test func threePlusThreeFromCAD() throws {
         let board = FretboardLayout(FretboardParameters())
-        let s = try #require(HeadstockLibrary.all(board: board, neck: NeckParameters()).first { $0.id == "builtin.threePlusThreeCAD" })
+        var n0 = NeckParameters(); n0.nutLedgeOverride = 0  // measured from the board's end
+        let s = try #require(HeadstockLibrary.all(board: board, neck: n0).first { $0.id == "builtin.threePlusThreeCAD" })
         let us = s.outline.map(\.x), vs = s.outline.map(\.y)
         #expect(abs(us.max()! - 150.5) < 0.05 && abs(vs.max()! - 47) < 0.05 && abs(vs.min()! + 47) < 0.05)
         #expect(s.holes.count == 6 && HeadstockShape.tunerHoleDiameter == 6)
@@ -369,4 +371,26 @@ func inlinePostsLineUpWithTheStrings(id: String, mirrored: Bool) throws {
         print(id, mirrored, wide, posts.map { String(format: "(%.2f, %.2f)", $0.x, $0.y) }, m.warnings)
         if !mirrored, !wide { try save(mesh, "neck-posts-\(id)") }
     }
+}
+
+/// Straight past the nut: 5 mm for a Les Paul style nut on the neck, none for a Fender nut in a slot, unless set.
+@Test func nutLedgeFollowsTheNut() throws {
+    var n = NeckParameters()
+    #expect(n.nutLedge(fenderNut: false) == 5)
+    #expect(n.nutLedge(fenderNut: true) == 0)
+    n.nutLedgeOverride = 2
+    #expect(n.nutLedge(fenderNut: false) == 2 && n.nutLedge(fenderNut: true) == 2)
+    var p = FretboardParameters()
+    p.fenderNut = false
+    let gibson = NeckModel(board: FretboardLayout(p), neck: NeckParameters(), shape: shapes(FretboardLayout(p), NeckParameters())[0])
+    p.fenderNut = true
+    let fender = NeckModel(board: FretboardLayout(p), neck: NeckParameters(), shape: shapes(FretboardLayout(p), NeckParameters())[0])
+    #expect(abs(gibson.xBreak - gibson.xEnd - 5) < 1e-9)
+    #expect(abs(fender.xBreak - fender.xEnd) < 1e-9)
+    // An old file's "nutLedge": 0 is ignored, so it gets the automatic value.
+    var f = ProjectFile(); f.neck = NeckParameters()
+    var j = try JSONSerialization.jsonObject(with: f.encoded()) as! [String: Any]
+    var neck = j["neck"] as! [String: Any]; neck["nutLedge"] = 0.0; j["neck"] = neck
+    let back = try ProjectFile.decode(JSONSerialization.data(withJSONObject: j))
+    #expect(back.neck.nutLedgeOverride == nil)
 }

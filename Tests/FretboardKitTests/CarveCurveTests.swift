@@ -4,7 +4,7 @@ import simd
 @testable import FretboardKit
 
 private func gm4(_ board: FretboardLayout, _ n: NeckParameters) -> HeadstockShape {
-    HeadstockLibrary.builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: n.nutLedge)[0]
+    HeadstockLibrary.builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: n.nutLedge(fenderNut: board.params.fenderNut))[0]
 }
 
 private func saveSTL(_ m: IndexedMesh, _ name: String) throws {

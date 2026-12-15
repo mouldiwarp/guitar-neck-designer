@@ -102,7 +102,7 @@ public enum NutSlotToolpath {
                                                 rpm: n.spindleRPM > 0 ? n.spindleRPM : cnc.spindleRPM)
         let tp = Toolpath(start: SIMD3(0, 0, safeZ), moves: mv.moves, settings: ms)
         var h: [String] = []
-        h.append("; Fretboard Modeller - Fender nut slot - \(cnc.machine.title)")
+        h.append("; Neck Modeller - Fender nut slot - \(cnc.machine.title)")
         h.append("; TOOL CHANGE: fit the \(String(format: "%.1f", n.bitDiameter)) mm compression bit. Same X/Y zero as the board job; re-probe Z0 (\(cnc.zZeroName)).")
         h.append("; Run AFTER the board job so the bit runs out into the cleared trench at both ends.")
         h.append(String(format: "; Channel: X%.3f to X%.3f (zero fret to %.1f mm beyond), bit centre runs to Y -%.1f / +%.1f (at least one bit width past the board edge), floor Z%.3f (%.2f mm below the board top on the centre line)",

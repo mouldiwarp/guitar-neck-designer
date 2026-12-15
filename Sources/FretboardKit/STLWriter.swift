@@ -5,7 +5,7 @@ public enum STLWriter {
     public static func binary(_ mesh: IndexedMesh) -> Data {
         var data = Data(capacity: 84 + 50 * mesh.triangleCount)
         var header = [UInt8](repeating: 0, count: 80)
-        let text = Array("Fretboard Modeller - units: mm".utf8)
+        let text = Array("Neck Modeller - units: mm".utf8)
         header.replaceSubrange(0..<min(80, text.count), with: text.prefix(80))
         data.append(contentsOf: header)
         append(UInt32(mesh.triangleCount), to: &data)

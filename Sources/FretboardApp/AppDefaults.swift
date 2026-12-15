@@ -2,7 +2,7 @@ import SwiftUI
 import FretboardKit
 
 /// The user's own default values for every setting, used as the starting point of each new project.
-/// Kept in ~/Library/Application Support/Fretboard Modeller/defaults.json; missing values fall back to the
+/// Kept in ~/Library/Application Support/Neck Modeller/defaults.json; missing values fall back to the
 /// factory defaults, so the file can grow as the app does.
 @MainActor
 final class AppDefaults: ObservableObject {
@@ -18,6 +18,7 @@ final class AppDefaults: ObservableObject {
 
     private init() {
         file = DefaultsFile()
+        AppIdentity.migrateFromFretboardModeller()
         if let data = try? Data(contentsOf: Self.url) {
             do { file = try DefaultsFile.decode(data) }
             catch { loadError = "Could not read saved defaults (\(error.localizedDescription)); using the factory defaults." }
