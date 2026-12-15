@@ -213,3 +213,71 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         #expect(abs(chain.first!.y.magnitude - a) < 0.05 && abs(chain.last!.y.magnitude - a) < 0.05)
     }
 }
+
+@Suite struct TrussRodTests {
+    private func model(scale: Double, _ edit: (inout NeckParameters) -> Void = { _ in }) -> NeckModel {
+        var b = FretboardParameters(); b.scaleLength = scale
+        let board = FretboardLayout(b)
+        var n = NeckParameters(); edit(&n)
+        return NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+    }
+
+    /// 440 mm for 25.5", 420 mm for 24.75"; the flared adjuster end sits next to the spoke wheel, at the heel.
+    @Test(arguments: [(647.7, 440.0), (628.65, 420.0)])
+    func spokeWheelRodByScale(scale: Double, rod: Double) throws {
+        let m = model(scale: scale)
+        let wheel = try #require(m.pockets.first { $0.name == "spoke wheel" })
+        let adj = try #require(m.pockets.first { $0.name == "truss rod adjuster" })
+        let chan = try #require(m.pockets.first { $0.name == "truss rod" })
+        #expect(wheel.x0 == 0 && adj.x0 == wheel.x1 && chan.x0 == adj.x1)
+        #expect(abs(adj.x1 - adj.x0 - 60) < 1e-9 && abs(adj.y1 - adj.y0 - 9.25) < 1e-9 && adj.depth == 11.4)
+        #expect(abs(chan.x1 - adj.x0 - rod) < 1e-9, "rod runs \(chan.x1 - adj.x0)")
+        #expect(chan.depth == 9.5 && chan.x1 < m.xNut - 5)
+        #expect(NeckParameters().problems(board: m.board.params).isEmpty)
+    }
+
+    /// A set length overrides the scale; one too long for the neck is reported.
+    @Test func rodTooLongIsReported() {
+        var b = FretboardParameters(); b.scaleLength = 628.65
+        var n = NeckParameters(); n.trussRodLength = 470
+        #expect(n.problems(board: b).contains { $0.contains("470 mm rod") })
+    }
+
+    /// Headstock adjust: the flared end is at the headstock end, under the access slot.
+    @Test func headstockAdjusterAtTheHeadstock() throws {
+        let m = model(scale: 647.7) { $0.trussRod = .headstockAccess }
+        let adj = try #require(m.pockets.first { $0.name == "truss rod adjuster" })
+        let chan = try #require(m.pockets.first { $0.name == "truss rod" })
+        let acc = try #require(m.pockets.first { $0.name == "truss rod access" })
+        #expect(chan.x1 == adj.x0 && adj.x1 == acc.x0 && abs(acc.x0 - chan.x0 - 440) < 1e-9)
+    }
+}
+
+@Suite struct GM4FullnessTests {
+    private func depth(_ g: Double, _ y: Double) -> Double {
+        let board = FretboardLayout(FretboardParameters())
+        var n = NeckParameters(); n.profile = .gm4; n.gm4Fullness = g
+        let m = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+        return m.carveDepth(m.x12, y)
+    }
+
+    /// Same centre depth whatever the fullness; fuller adds wood toward the edges, slimmer takes it away.
+    @Test func fullnessKeepsTheCentreAndMovesTheSides() {
+        #expect(abs(depth(1, 0) - depth(0, 0)) < 1e-6 && abs(depth(-1, 0) - depth(0, 0)) < 1e-6)
+        for y in [8.0, 14.0, 18.0] {
+            #expect(depth(1, y) > depth(0.5, y) && depth(0.5, y) > depth(0, y) && depth(0, y) > depth(-1, y), "y=\(y)")
+        }
+    }
+
+    /// Fullness out of range is reported; the full range builds closed solids.
+    @Test(arguments: [-1.0, 1.0])
+    func fullnessBuilds(g: Double) throws {
+        let board = FretboardLayout(FretboardParameters())
+        var n = NeckParameters(); n.profile = .gm4; n.gm4Fullness = g; n.headstock = "builtin.gm4"
+        let (m, w) = try NeckModel.build(board: board, neck: n)
+        #expect(m.isWatertight && genus(m) == 6, "\(w)")
+        try save(m, "neck-gm4-full\(g > 0 ? "+" : "-")1")
+        n.gm4Fullness = 1.5
+        #expect(!n.problems(board: board.params).isEmpty)
+    }
+}

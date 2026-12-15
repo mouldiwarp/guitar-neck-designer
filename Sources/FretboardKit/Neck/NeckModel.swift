@@ -129,8 +129,12 @@ public struct NeckModel {
         if p.profile == .gm4 {
             // GM4 sections: 18 mm past the nut and 375 mm back from it; in between, and beyond, as the loft.
             let f = max(0, min(1, (xEnd - x - 18) / (375 - 18)))
-            return Self.bezier(y, hw: hw, depth: d, shoulder: s, across: 0.8315 + (0.6610 - 0.8315) * f,
-                               down: 0.8667 + (0.9375 - 0.8667) * f)
+            let k = 0.8315 + (0.6610 - 0.8315) * f, m = 0.8667 + (0.9375 - 0.8667) * f
+            let g = max(-1, min(1, p.gm4Fullness))
+            // Fullness moves the curve's pole: toward the corner (fuller) or toward the straight line (a V).
+            let k2 = g >= 0 ? k + g * (1 - k) * 0.6 : k + g * (k - 0.5)
+            let m2 = g >= 0 ? m + g * (1 - m) * 0.8 : m + g * (m - 0.5)
+            return Self.bezier(y, hw: hw, depth: d, shoulder: s, across: k2, down: m2)
         }
         let n = max(1.2, min(5, along(p.shapeFirstFret, p.shapeTwelfthFret, x)))
         return Self.superellipse(y, hw: hw, depth: d, n: n, shoulder: s)
@@ -197,16 +201,26 @@ public struct NeckModel {
         switch p.trussRod {
         case .none: break
         case .spokeWheel:
-            let notch = board.notchDepth
-            let len = notch + p.wheelDiameter / 2 + 1
+            // Wheel at the heel; the rod's flared adjuster end sits next to it, the plain rod runs on toward the nut.
+            let len = p.trussRodStart(notch: board.notchDepth)
             let ww = (p.wheelDiameter + 1) / 2
+            let rod = p.rodLength(scale: board.params.scaleLength)
+            let aw = max(p.adjusterWidth, p.trussRodWidth) / 2
             out.append(Pocket(name: "spoke wheel", x0: 0, x1: len, y0: -ww, y1: ww, depth: p.wheelDepth))
-            out.append(Pocket(name: "truss rod", x0: len, x1: xNut - p.trussRodNutGap, y0: -rw, y1: rw, depth: p.trussRodDepth))
+            out.append(Pocket(name: "truss rod adjuster", x0: len, x1: len + p.adjusterLength, y0: -aw, y1: aw,
+                              depth: max(p.adjusterDepth, p.trussRodDepth)))
+            out.append(Pocket(name: "truss rod", x0: len + p.adjusterLength, x1: min(len + rod, xNut - 5), y0: -rw, y1: rw,
+                              depth: p.trussRodDepth))
         case .headstockAccess:
+            // Adjuster at the headstock end: flared end under the access slot, the rod runs back toward the heel.
             let xa = xNut - 10
-            out.append(Pocket(name: "truss rod", x0: 20, x1: xa, y0: -rw, y1: rw, depth: p.trussRodDepth))
-            let aw = max(p.accessWidth, p.trussRodWidth) / 2
-            out.append(Pocket(name: "truss rod access", x0: xa, x1: xBreak + p.accessLength, y0: -aw, y1: aw, depth: p.trussRodDepth))
+            let rod = p.rodLength(scale: board.params.scaleLength)
+            let aw = max(p.adjusterWidth, p.trussRodWidth) / 2
+            let xf = xa - p.adjusterLength
+            out.append(Pocket(name: "truss rod", x0: max(5, xa - rod), x1: xf, y0: -rw, y1: rw, depth: p.trussRodDepth))
+            out.append(Pocket(name: "truss rod adjuster", x0: xf, x1: xa, y0: -aw, y1: aw, depth: max(p.adjusterDepth, p.trussRodDepth)))
+            let cw = max(p.accessWidth, p.trussRodWidth) / 2
+            out.append(Pocket(name: "truss rod access", x0: xa, x1: xBreak + p.accessLength, y0: -cw, y1: cw, depth: p.trussRodDepth))
         }
         if p.carbonSlots > 0 {
             let x0 = p.carbonEndGap, x1 = xNut - p.carbonEndGap

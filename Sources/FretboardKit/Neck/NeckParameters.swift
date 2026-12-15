@@ -24,6 +24,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     // MARK: Carve
 
     public var profile: CarveProfile = .round
+    /// GM4 carve fullness: 0 is the GM4 shape; up to +1 fuller (toward square), down to -1 slimmer (toward a V).
+    public var gm4Fullness: Double = 0
+    /// GM4 depths below the board (no board), measured from the FreeCAD models: at the 1st and 12th frets.
+    /// The GM8 Horizon is the same shape, 1 mm deeper.
+    public static let gm4Depths = (first: 16.05, twelfth: 16.9)
 
     /// Neck depth with the fretboard, at the 1st and 12th frets.
     public var depthFirstFret: Double = 21.0
@@ -86,8 +91,14 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var trussRod: TrussRod = .spokeWheel
     public var trussRodWidth: Double = 6.35
     public var trussRodDepth: Double = 9.5
-    /// Distance from the nut end of the channel to the nut.
+    /// Distance from the nut end of the channel to the nut. No longer used: the channel follows the rod length.
     public var trussRodNutGap: Double = 20.0
+    /// Rod length, measured from the adjuster end. 0 = by scale: 440 mm for 25.5", 420 mm for 24.75".
+    public var trussRodLength: Double = 0
+    /// The rod's flared adjuster end, at the spoke wheel (or at the headstock access): wider and deeper than the channel.
+    public var adjusterWidth: Double = 9.25
+    public var adjusterDepth: Double = 11.4
+    public var adjusterLength: Double = 60.0
     /// Spoke wheel pocket (under the board's end notch): diameter and depth.
     public var wheelDiameter: Double = 19.0
     public var wheelDepth: Double = 18.0
@@ -106,6 +117,14 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// Where the rod starts (the inside edge of the spoke-wheel pocket), from the end of the board.
+    public func trussRodStart(notch: Double) -> Double { notch + wheelDiameter / 2 + 1 }
+
+    /// The rod length used: the set length, or 440 mm for scales of 25" and over, 420 mm below.
+    public func rodLength(scale: Double) -> Double {
+        trussRodLength > 0 ? trussRodLength : (scale >= 635 ? 440 : 420)
+    }
+
     /// Problems that stop the neck being built, in plain words.
     public func problems(board: FretboardParameters) -> [String] {
         var e: [String] = []
@@ -113,6 +132,7 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if depthFirstFret - t < 8 { e.append("The neck at the 1st fret must be at least 8 mm deeper than the board.") }
         if depthTwelfthFret - t < 8 { e.append("The neck at the 12th fret must be at least 8 mm deeper than the board.") }
         if !(1.2...5).contains(shapeFirstFret) || !(1.2...5).contains(shapeTwelfthFret) { e.append("Profile shape must be between 1.2 (V) and 5 (square).") }
+        if profile == .gm4, !(-1...1).contains(gm4Fullness) { e.append("GM4 fullness must be between -1 and 1.") }
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }
         if !headstockAngled {
@@ -131,6 +151,22 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if tunerMarkDepth < 0 { e.append("Tuner mark depth can't be negative (0 turns the marks off).") }
         if trussRod != .none {
             if trussRodDepth >= depthFirstFret - t - 4 { e.append("The truss rod channel leaves less than 4 mm of wood behind it at the 1st fret.") }
+            if adjusterWidth < trussRodWidth || adjusterDepth < trussRodDepth {
+                e.append("The adjuster end must be at least as wide and as deep as the channel.")
+            }
+            if adjusterDepth >= heelDepth - t - 4 { e.append("The adjuster end leaves less than 4 mm of wood behind it.") }
+            if trussRodLength < 0 { e.append("The rod length can't be negative (0 picks it from the scale).") }
+            if adjusterLength <= 0 || adjusterLength >= rodLength(scale: board.scaleLength) {
+                e.append("The adjuster end must be longer than 0 and shorter than the rod.")
+            }
+            if trussRod == .spokeWheel {
+                let L = FretboardLayout(board)
+                let end = trussRodStart(notch: L.notchDepth) + rodLength(scale: board.scaleLength)
+                if end > L.xNut - 5 {
+                    e.append(String(format: "The %.0f mm rod runs to %.0f mm from the nut: it needs to stop at least 5 mm short. Use a shorter rod.",
+                                    rodLength(scale: board.scaleLength), L.xNut - end))
+                }
+            }
             if carbonSlots == 1 { e.append("A single centre carbon rod would cut through the truss rod: use two, or no truss rod.") }
         }
         if carbonSlots == 2, carbonSpacing - carbonWidth < trussRodWidth + 4, trussRod != .none {

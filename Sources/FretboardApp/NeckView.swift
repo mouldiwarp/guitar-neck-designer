@@ -144,6 +144,12 @@ struct NeckSetupPanel: View {
 
     private var shapes: [HeadstockShape] { HeadstockLibrary.all(board: store.layout, neck: project.neck) }
 
+    private func isDepth(_ extra: Double) -> Bool {
+        let t = store.params.thickness, g = NeckParameters.gm4Depths
+        return abs(project.neck.depthFirstFret - (t + g.first + extra)) < 0.01
+            && abs(project.neck.depthTwelfthFret - (t + g.twelfth + extra)) < 0.01
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
@@ -162,7 +168,17 @@ struct NeckSetupPanel: View {
                     Text("Shape: 1.5 V · 2 C (oval) · 2.5 full C · 3.5+ U (chunky)")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim)
                 } else {
-                    Text("GM4: the back of the GM4 neck, fuller toward the heel. The GM4 is 16.0 mm deep at the nut end and 16.9 mm at the 12th fret, without the board.")
+                    NumberField(title: "Fullness (0 = GM4)", value: $project.neck.gm4Fullness, unit: "")
+                    HStack(spacing: 4) {
+                        ForEach([("GM4 DEPTHS", 0.0), ("GM8 DEPTHS", 1.0)], id: \.0) { name, extra in
+                            LatchButton(title: name, on: isDepth(extra)) {
+                                let t = store.params.thickness, g = NeckParameters.gm4Depths
+                                project.neck.depthFirstFret = ((t + g.first + extra) * 100).rounded() / 100
+                                project.neck.depthTwelfthFret = ((t + g.twelfth + extra) * 100).rounded() / 100
+                            }
+                        }
+                    }
+                    Text("GM4 shape, at the depths above. Fullness: + fuller toward square, − slimmer toward a V. GM4 is 16.05 / 16.9 mm without the board at the 1st / 12th fret; the GM8 Horizon is 1 mm deeper.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 NumberField(title: "Bass side extra depth", value: $project.neck.asymmetry)
@@ -234,9 +250,15 @@ struct NeckSetupPanel: View {
                 if project.neck.trussRod != .none {
                     NumberField(title: "Channel width", value: $project.neck.trussRodWidth)
                     NumberField(title: "Channel depth", value: $project.neck.trussRodDepth)
+                    NumberField(title: "Rod length (0 = by scale)", value: $project.neck.trussRodLength)
+                    Text(String(format: "Rod used: %.0f mm. With 0, a 25.5\" scale gets 440 mm and 24.75\" gets 420 mm.",
+                                project.neck.rodLength(scale: store.params.scaleLength)))
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
+                    NumberField(title: "Adjuster end width", value: $project.neck.adjusterWidth)
+                    NumberField(title: "Adjuster end depth", value: $project.neck.adjusterDepth)
+                    NumberField(title: "Adjuster end length", value: $project.neck.adjusterLength)
                 }
                 if project.neck.trussRod == .spokeWheel {
-                    NumberField(title: "Stop short of nut", value: $project.neck.trussRodNutGap)
                     NumberField(title: "Wheel diameter", value: $project.neck.wheelDiameter)
                     NumberField(title: "Wheel pocket depth", value: $project.neck.wheelDepth)
                     if !store.params.hasSpokeWheelTrussRod {
