@@ -194,7 +194,7 @@ struct NeckSetupPanel: View {
                     Text("Fender style: the face curves down from the nut end of the board to the headstock face. 9 mm on a 39 mm radius matches the Pedro Bexiga neck.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim)
                     NumberField(title: "Back curve starts (nut → 1st fret)", value: $project.neck.headstockBackBlend, unit: "%")
-                    Text("The back curves down to the headstock's back between the 1st fret and the nut, so the neck never gets thinner. 50%: done by halfway.")
+                    Text("The back curves down to the headstock's back between the 1st fret and the nut, keeping the neck's rounded section, so it never gets thinner. 100%: from the 1st fret, most gradual.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim)
                     NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
                 } else {

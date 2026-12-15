@@ -148,7 +148,17 @@ func flatHeadstockNeverThins(drop: Double, blend: Double) throws {
             if x <= xEnd { #expect(t >= last - 1e-6, "thins at x \(x) y \(y)"); last = t }
         }
     }
-    // At the nut the back is already the headstock's back.
+    // At the nut the middle of the back is already the headstock's back...
     #expect(abs(model.bottomZ(xEnd - 0.01, 0) + n.headstockThickness + drop) < 0.01)
+    // ...but the section is still rounded, not squared off: near the edges it is far shallower than the middle.
+    let hw = model.carveHalfWidth(xEnd)
+    #expect(model.depth(xEnd - 0.01, hw - 1) < 0.5 * model.depth(xEnd - 0.01, 0))
+    #expect(model.depth(xEnd - 0.01, hw * 0.7) < model.depth(xEnd - 0.01, 0) - 2)
+    // Past the nut there is always wood under the stepped face, out to the edges of the headstock.
+    for x in stride(from: xEnd, through: xEnd + 60, by: 0.5) {
+        for y in stride(from: -45.0, through: 45, by: 1.5) {
+            #expect(model.topZ(x, y) - model.bottomZ(x, y) >= max(0.5, n.shoulder) - 1e-6, "x \(x) y \(y)")
+        }
+    }
     #expect(abs(model.bottomZ(xEnd + 80, 5) + n.headstockThickness + drop) < 1e-6)
 }

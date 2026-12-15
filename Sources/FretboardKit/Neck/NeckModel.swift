@@ -77,17 +77,31 @@ public struct NeckModel {
     /// Where the flat headstock's back starts curving down from the carve (toward the 1st fret from the nut).
     var flatBackStart: Double { xEnd - max(1, xEnd - x1) * p.headstockBackBlend / 100 }
 
-    /// Flat headstock: the carve, then between the 1st fret and the nut a smooth curve down to the headstock's
-    /// flat back, which it reaches at the nut, before the face starts to step down. Thickness never dips.
+    /// Flat headstock, a rounded transition that never thins:
+    /// - from the curve's start to the nut the carve keeps its rounded section while its middle deepens smoothly to
+    ///   the headstock's back (thickness plus face drop);
+    /// - past the nut the shoulders rise with the stepped-down face, always keeping wood under it, and fill out to
+    ///   the headstock's flat back once the face has finished stepping down.
     func flatDepth(_ x: Double, _ y: Double, neck: Double) -> Double {
-        let back = flatBackDepth
-        if x >= xEnd { return back }
-        let start = flatBackStart
+        let back = flatBackDepth, start = flatBackStart
         guard x > start else { return neck }
-        // Hold the carve at its depth where the curve starts, so its own taper toward the nut can't thin it.
-        let held = max(neck, carveDepth(start, y))
+        let s0 = max(0.5, p.shoulder)
+        let c0 = carveCentre(start)
         let w = Self.smooth((x - start) / max(1e-6, xEnd - start))
-        return held + max(0, back - held) * w
+        let centre = c0 + max(0, back - c0) * w
+        // The section keeps its width and shape from where the curve starts (only its depth changes), so the neck's
+        // own taper toward the nut can't thin it anywhere across.
+        if x <= xEnd { return carveDepth(start, y, centre: centre) }
+        let sd = -topZ(x, y)
+        let sigma = Self.smooth((x - xEnd) / flatShoulderRun)
+        let edge = min(back, sd + s0 + (p.headstockThickness - s0) * sigma)
+        return carveDepth(start, y, centre: max(centre, edge), edge: edge, lean: 1 - sigma)
+    }
+
+    /// How far past the nut the shoulders take to fill out to the flat back: to the end of the face's step down.
+    var flatShoulderRun: Double {
+        let d = max(0, p.headstockDrop), r = max(p.headstockDropRadius, d)
+        return max(20, p.nutLedge + (r * r - (r - d) * (r - d)).squareRoot())
     }
 
     /// Fender-style step down, `s` past where it starts: a circular arc that leaves the neck face at an angle and
@@ -118,13 +132,17 @@ public struct NeckModel {
     }
 
     /// Depth of the carved back below the gluing face, before the heel and headstock.
-    func carveDepth(_ x: Double, _ y: Double) -> Double {
+    /// `centre` and `edge` replace the depth at the middle and at the shoulders; `lean` scales the asymmetry.
+    func carveDepth(_ x: Double, _ y: Double, centre: Double? = nil, edge: Double? = nil, lean: Double = 1) -> Double {
         let hw = carveHalfWidth(x)
-        let s = max(0.5, p.shoulder)
-        let d = max(s + 2, along(p.depthFirstFret, p.depthTwelfthFret, x) - t) + p.asymmetry / 2 * max(-1, min(1, y / hw))
+        let s = edge ?? max(0.5, p.shoulder)
+        let d = (centre ?? carveCentre(x)) + lean * p.asymmetry / 2 * max(-1, min(1, y / hw))
         let n = max(1.2, min(5, along(p.shapeFirstFret, p.shapeTwelfthFret, x)))
         return Self.superellipse(y, hw: hw, depth: d, n: n, shoulder: s)
     }
+
+    /// The carve's depth on the centreline, before any asymmetry.
+    func carveCentre(_ x: Double) -> Double { max(max(0.5, p.shoulder) + 2, along(p.depthFirstFret, p.depthTwelfthFret, x) - t) }
 
     /// Depth of the full heel's cross-section.
     func heelDepth(_ x: Double, _ y: Double) -> Double {
