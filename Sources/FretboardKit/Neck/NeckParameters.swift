@@ -169,22 +169,27 @@ public struct NeckParameters: Codable, Equatable, Sendable {
             if adjusterLength <= 0 || adjusterLength >= rodLength(scale: board.scaleLength) {
                 e.append("The adjuster end must be longer than 0 and shorter than the rod.")
             }
-            if trussRod == .spokeWheel {
-                let L = FretboardLayout(board)
-                if wheelDepth < wheelDepthNeeded - 1e-9 {
-                    e.append(String(format: "The wheel recess must go at least %.1f mm down to take a %.0f mm spoke wheel.", wheelDepthNeeded, wheelDiameter))
-                }
-                let end = trussRodStart(notch: L.notchDepth) + rodLength(scale: board.scaleLength)
-                if end > L.xNut - 5 {
-                    e.append(String(format: "The %.0f mm rod runs to %.0f mm from the nut: it needs to stop at least 5 mm short. Use a shorter rod.",
-                                    rodLength(scale: board.scaleLength), L.xNut - end))
-                }
-            }
             if carbonSlots == 1 { e.append("A single centre carbon rod would cut through the truss rod: use two, or no truss rod.") }
         }
         if carbonSlots == 2, carbonSpacing - carbonWidth < trussRodWidth + 4, trussRod != .none {
             e.append("The carbon slots are too close to the truss rod channel.")
         }
         return e
+    }
+
+    /// Spoke-wheel concerns: worth a warning, but the neck is still built as set.
+    public func spokeWheelWarnings(board: FretboardParameters) -> [String] {
+        guard trussRod == .spokeWheel else { return [] }
+        var w: [String] = []
+        let L = FretboardLayout(board)
+        if wheelDepth < wheelDepthNeeded - 1e-9 {
+            w.append(String(format: "The wheel recess is %.1f mm down; a %.0f mm spoke wheel needs about %.1f mm.", wheelDepth, wheelDiameter, wheelDepthNeeded))
+        }
+        let end = trussRodStart(notch: L.notchDepth) + rodLength(scale: board.scaleLength)
+        if end > L.xNut - 5 {
+            w.append(String(format: "The %.0f mm rod runs to %.0f mm from the nut: the channel stops 5 mm short of it.",
+                            rodLength(scale: board.scaleLength), L.xNut - end))
+        }
+        return w
     }
 }

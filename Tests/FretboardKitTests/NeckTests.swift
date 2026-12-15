@@ -272,7 +272,9 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         var n = NeckParameters()
         #expect(n.wheelDiameter == 20 && n.wheelDepthNeeded <= n.wheelDepth && n.problems(board: b).isEmpty)
         n.wheelDepth = 15
-        #expect(n.problems(board: b).contains { $0.contains("20 mm spoke wheel") })
+        #expect(n.problems(board: b).isEmpty && n.spokeWheelWarnings(board: b).contains { $0.contains("20 mm spoke wheel") })
+        let (shallow, sw) = try NeckModel.build(board: FretboardLayout(b), neck: n)
+        #expect(shallow.isWatertight && sw.contains { $0.contains("20 mm spoke wheel") })
         n.wheelDiameter = 25; n.wheelDepth = n.heelDepth - b.thickness
         #expect(n.problems(board: b).isEmpty, "\(n.problems(board: b))")
         let board = FretboardLayout(b)
@@ -288,7 +290,7 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
     @Test func rodTooLongIsReported() {
         var b = FretboardParameters(); b.scaleLength = 628.65
         var n = NeckParameters(); n.trussRodLength = 470
-        #expect(n.problems(board: b).contains { $0.contains("470 mm rod") })
+        #expect(n.problems(board: b).isEmpty && n.spokeWheelWarnings(board: b).contains { $0.contains("470 mm rod") })
     }
 
     /// Headstock adjust: the flared end is at the headstock end, under the access slot.

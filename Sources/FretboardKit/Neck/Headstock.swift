@@ -187,6 +187,6 @@ extension NeckModel {
         }
         var model = NeckModel(board: board, neck: neck, shape: shape)
         let m = try model.mesh(maxEdge: maxEdge)
-        return (m, note + model.warnings)
+        return (m, note + neck.spokeWheelWarnings(board: board.params) + model.warnings)
     }
 }
