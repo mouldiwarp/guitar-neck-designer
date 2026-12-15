@@ -15,8 +15,11 @@ public struct LayeredSolid {
         public var top: (Double, Double) -> Double
         public var bottom: (Double, Double) -> Double
         public var name: String
-        public init(name: String, rings: [[Int]], top: @escaping (Double, Double) -> Double, bottom: @escaping (Double, Double) -> Double) {
-            self.name = name; self.rings = rings; self.top = top; self.bottom = bottom
+        /// Ready-made plan triangles (point ids, counter-clockwise), used instead of triangulating the rings.
+        public var plan: [SIMD3<Int>]? = nil
+        public init(name: String, rings: [[Int]], top: @escaping (Double, Double) -> Double, bottom: @escaping (Double, Double) -> Double,
+                    plan: [SIMD3<Int>]? = nil) {
+            self.name = name; self.rings = rings; self.top = top; self.bottom = bottom; self.plan = plan
         }
     }
 
@@ -52,6 +55,32 @@ public struct LayeredSolid {
         regions.append(Region(name: name, rings: [o] + h, top: top, bottom: bottom))
     }
 
+    /// A region meshed as an ordered grid: `rows` run across it in order of increasing x, each with the same
+    /// number of points in order of increasing y. Where the surface curves sharply (the edge of a carve), space the
+    /// points closer there and the mesh follows it cleanly.
+    public mutating func addGrid(_ name: String, rows: [[P]], top: @escaping (Double, Double) -> Double, bottom: @escaping (Double, Double) -> Double) {
+        let nr = rows.count, nc = rows.first?.count ?? 0
+        precondition(nr >= 2 && nc >= 2 && rows.allSatisfy { $0.count == nc }, "grid rows must match")
+        let ids = rows.map { $0.map { id($0) } }
+        var ring: [Int] = []
+        for i in 0..<nr { ring.append(ids[i][0]) }
+        for j in 1..<nc { ring.append(ids[nr - 1][j]) }
+        for i in stride(from: nr - 2, through: 0, by: -1) { ring.append(ids[i][nc - 1]) }
+        for j in stride(from: nc - 2, through: 1, by: -1) { ring.append(ids[0][j]) }
+        var plan: [SIMD3<Int>] = []
+        for i in 0..<(nr - 1) {
+            for j in 0..<(nc - 1) {
+                let a = ids[i][j], b = ids[i + 1][j], c = ids[i + 1][j + 1], d = ids[i][j + 1]
+                if simd_distance(points[a], points[c]) <= simd_distance(points[b], points[d]) {
+                    plan += [SIMD3(a, b, c), SIMD3(a, c, d)]
+                } else {
+                    plan += [SIMD3(a, b, d), SIMD3(b, c, d)]
+                }
+            }
+        }
+        regions.append(Region(name: name, rings: [ring], top: top, bottom: bottom, plan: plan))
+    }
+
     // MARK: Meshing
 
     public enum Failure: Error, CustomStringConvertible {
@@ -67,8 +96,9 @@ public struct LayeredSolid {
 
     /// Meshes the solid. Interior edges of every face are split until no longer than `maxEdge`; region boundaries
     /// are used as given, so densify them beforehand.
-    public func mesh(maxEdge: Double) throws -> IndexedMesh {
+    public func mesh(maxEdge: Double, tolerance: Double = 0.05) throws -> IndexedMesh {
         var pts = points
+        let original = regions
         let regions = Self.resolveJunctions(regions, points)
         var w = Welder()
         var tris: [SIMD3<Int32>] = []
@@ -96,6 +126,13 @@ public struct LayeredSolid {
         // Faces.
         for (r, reg) in regions.enumerated() {
             guard let outer = reg.rings.first, outer.count >= 3 else { throw Failure.badRegion(reg.name) }
+            if let plan = reg.plan {
+                for f in Self.fitPlan(plan, ring: original[r].rings[0], resolved: outer, &pts) {
+                    tris.append(SIMD3(tv(r, Int(f.x)), tv(r, Int(f.y)), tv(r, Int(f.z))))
+                    tris.append(SIMD3(bv(r, Int(f.x)), bv(r, Int(f.z)), bv(r, Int(f.y))))
+                }
+                continue
+            }
             let holes = Array(reg.rings.dropFirst())
             let tri = Geometry2D.triangulate(outer: outer.map { pts[$0] }, holes: holes.map { $0.map { pts[$0] } })
             let ids = outer + holes.flatMap { $0 }
@@ -103,6 +140,7 @@ public struct LayeredSolid {
                 .filter { $0.x != $0.y && $0.y != $0.z && $0.z != $0.x }
             guard !t.isEmpty else { throw Failure.badRegion(reg.name) }
             Self.refine(&t, &pts, maxLen: maxEdge)
+            if tolerance > 0 { Self.refineToSurface(&t, &pts, surfaces: [reg.top, reg.bottom], tolerance: tolerance, minLen: 0.3) }
             Self.flip(&t, pts)
             for f in t {
                 tris.append(SIMD3(tv(r, Int(f.x)), tv(r, Int(f.y)), tv(r, Int(f.z))))
@@ -209,6 +247,92 @@ public struct LayeredSolid {
                 return out
             }
             return r
+        }
+    }
+
+    /// A ready-made plan whose ring gained points from its neighbours (`resolved` against the `ring` it was made
+    /// with): each triangle with new points along its outside edges is split so it meets them point for point.
+    static func fitPlan(_ plan: [SIMD3<Int>], ring: [Int], resolved: [Int], _ pts: inout [P]) -> [SIMD3<Int32>] {
+        var pos: [Int: Int] = [:]
+        for (k, i) in resolved.enumerated() where pos[i] == nil { pos[i] = k }
+        var extra: [SIMD2<Int>: [Int]] = [:]
+        for k in 0..<ring.count {
+            let a = ring[k], b = ring[(k + 1) % ring.count]
+            guard let pa = pos[a], let pb = pos[b] else { continue }
+            var mid: [Int] = []
+            var q = (pa + 1) % resolved.count
+            while q != pb { mid.append(resolved[q]); q = (q + 1) % resolved.count }
+            if !mid.isEmpty { extra[SIMD2(a, b)] = mid }
+        }
+        var out: [SIMD3<Int32>] = []
+        for t in plan {
+            let corners = [t.x, t.y, t.z]
+            var poly: [Int] = []
+            var split: [Int] = []
+            for e in 0..<3 {
+                let a = corners[e], b = corners[(e + 1) % 3]
+                poly.append(a)
+                if let m = extra[SIMD2(a, b)] { poly += m; split.append(e) }
+            }
+            if split.isEmpty { out.append(SIMD3(Int32(t.x), Int32(t.y), Int32(t.z))); continue }
+            if split.count == 1 {
+                // Fan from the corner opposite the split edge.
+                let apex = corners[(split[0] + 2) % 3]
+                let k0 = poly.firstIndex(of: apex)!
+                let ring2 = (1..<poly.count).map { poly[(k0 + $0) % poly.count] }
+                for k in 0..<(ring2.count - 1) { out.append(SIMD3(Int32(apex), Int32(ring2[k]), Int32(ring2[k + 1]))) }
+            } else {
+                // Fan from a new point in the middle.
+                pts.append((pts[t.x] + pts[t.y] + pts[t.z]) / 3)
+                let c = Int32(pts.count - 1)
+                for k in 0..<poly.count { out.append(SIMD3(c, Int32(poly[k]), Int32(poly[(k + 1) % poly.count]))) }
+            }
+        }
+        return out
+    }
+
+    /// Splits interior edges whose middle misses any of the `surfaces` by more than `tolerance` (where the surface
+    /// curves sharply), down to `minLen`. Boundary edges are kept.
+    static func refineToSurface(_ tris: inout [SIMD3<Int32>], _ pts: inout [P], surfaces: [(Double, Double) -> Double],
+                                tolerance: Double, minLen: Double) {
+        func key(_ p: P) -> SIMD2<Int64> { SIMD2(Int64((p.x * 1e4).rounded()), Int64((p.y * 1e4).rounded())) }
+        var used = Set(pts.map(key))
+        var good = Set<UInt64>()
+        let min2 = minLen * minLen
+        for _ in 0..<12 {
+            var map: [UInt64: Int] = [:]
+            map.reserveCapacity(tris.count * 3)
+            for (i, t) in tris.enumerated() {
+                for (a, b) in [(t.x, t.y), (t.y, t.z), (t.z, t.x)] { map[IndexedMesh.key(a, b)] = i }
+            }
+            var cands: [(Double, Int32, Int32)] = []
+            for t in tris {
+                for (a, b) in [(t.x, t.y), (t.y, t.z), (t.z, t.x)] where a < b && map[IndexedMesh.key(b, a)] != nil {
+                    let k = IndexedMesh.key(a, b)
+                    if good.contains(k) { continue }
+                    let pa = pts[Int(a)], pb = pts[Int(b)]
+                    let l2 = simd_distance_squared(pa, pb)
+                    if l2 < 4 * min2 { good.insert(k); continue }
+                    let m = (pa + pb) / 2
+                    let miss = surfaces.map { f in abs(f(m.x, m.y) - (f(pa.x, pa.y) + f(pb.x, pb.y)) / 2) }.max() ?? 0
+                    if miss > tolerance { cands.append((miss, a, b)) } else { good.insert(k) }
+                }
+            }
+            if cands.isEmpty { break }
+            cands.sort { $0.0 > $1.0 }
+            var touched = Set<Int>()
+            for (_, a, b) in cands {
+                guard let ti = map[IndexedMesh.key(a, b)], let tj = map[IndexedMesh.key(b, a)],
+                      !touched.contains(ti), !touched.contains(tj) else { continue }
+                let c = other(tris[ti], a, b), d = other(tris[tj], a, b)
+                let mid = (pts[Int(a)] + pts[Int(b)]) / 2
+                guard used.insert(key(mid)).inserted else { good.insert(IndexedMesh.key(a, b)); continue }
+                touched.insert(ti); touched.insert(tj)
+                pts.append(mid)
+                let m = Int32(pts.count - 1)
+                tris[ti] = SIMD3(a, m, c); tris.append(SIMD3(m, b, c))
+                tris[tj] = SIMD3(b, m, d); tris.append(SIMD3(m, a, d))
+            }
         }
     }
 

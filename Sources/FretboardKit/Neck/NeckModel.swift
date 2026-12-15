@@ -89,13 +89,19 @@ public struct NeckModel {
         let c0 = carveCentre(start)
         let w = Self.smooth((x - start) / max(1e-6, xEnd - start))
         let centre = c0 + max(0, back - c0) * w
-        // The section keeps its width and shape from where the curve starts (only its depth changes), so the neck's
-        // own taper toward the nut can't thin it anywhere across.
-        if x <= xEnd { return carveDepth(start, y, centre: centre) }
+        // The section keeps its shape from where the curve starts (only its depth changes), stretched across to the
+        // board's edge so the shoulder stays right under it (no wall under the board as the centre deepens).
+        let ys = y * carveHalfWidth(start) / max(1, carveHalfWidth(min(x, xEnd)))
+        if x <= xEnd { return carveDepth(start, ys, centre: centre) }
         let sd = -topZ(x, y)
         let sigma = Self.smooth((x - xEnd) / flatShoulderRun)
         let edge = min(back, sd + s0 + (p.headstockThickness - s0) * sigma)
-        return carveDepth(start, y, centre: max(centre, edge), edge: edge, lean: 1 - sigma)
+        // The round back runs on into the headstock's flat back, the crease between them rounded off (more so as the
+        // flat comes up to meet it), never a cliff.
+        // Under the stepped face there is always at least as much wood as where the curve started.
+        let round = max(carveDepth(start, ys, centre: centre, lean: 1 - sigma),
+                        carveDepth(start, ys, centre: c0, lean: 1 - sigma) + sd)
+        return min(back, Self.smax(round, edge, 8 * sigma))
     }
 
     /// How far past the nut the shoulders take to fill out to the flat back: to the end of the face's step down.
@@ -307,18 +313,25 @@ public struct NeckModel {
             cuts.append(i)
         }
         func hw(_ x: Double) -> Double { board.outlineHalfWidth(at: x) }
+        // Across the shaft: ordered rows, the points closing up toward the edges where the carve turns down fast.
+        func across(_ x: Double, from yIn: Double, to yOut: Double, count n: Int) -> [P] {
+            (0...n).map { P(x, yIn + (yOut - yIn) * sin(Double($0) / Double(n) * .pi / 2)) }
+        }
         for k in 0..<(cuts.count - 1) {
             let run = Array(xs[cuts[k]...cuts[k + 1]])
-            let xa = run.first!, xb = run.last!
+            let xa = run.first!
+            let wMax = run.map(hw).max()!
             if strip != nil, xa < xm - 1e-9 {
                 // Beside the strip (the strip runs at least to the end of a slab it starts in).
-                let lo = run.map { P($0, -hw($0)) } + [P(xb, -ym), P(xa, -ym)]
-                let hi = [P(xa, ym), P(xb, ym)] + run.reversed().map { P($0, hw($0)) }
-                S.add("neck", outer: Outline.path(lo + [lo[0]], step: step), top: top, bottom: bottom)
-                S.add("neck", outer: Outline.path(hi + [hi[0]], step: step), top: top, bottom: bottom)
+                let n = max(6, Int(ceil((wMax - ym) * .pi / 2 / step)) + 2)
+                let lo = run.map { x in across(x, from: -ym, to: -hw(x), count: n).reversed() as [P] }
+                let hi = run.map { x in across(x, from: ym, to: hw(x), count: n) }
+                S.addGrid("neck", rows: lo, top: top, bottom: bottom)
+                S.addGrid("neck", rows: hi, top: top, bottom: bottom)
             } else {
-                let ring = run.map { P($0, -hw($0)) } + run.reversed().map { P($0, hw($0)) }
-                S.add("neck", outer: Outline.path(ring + [ring[0]], step: step), top: top, bottom: bottom)
+                let n = max(6, Int(ceil(wMax * .pi / 2 / step)) + 2)
+                let rows = run.map { x -> [P] in Array(across(x, from: 0, to: -hw(x), count: n).reversed()) + Array(across(x, from: 0, to: hw(x), count: n).dropFirst()) }
+                S.addGrid("neck", rows: rows, top: top, bottom: bottom)
             }
         }
         // Headstock: from the nut end of the board, round the strip if it runs on.

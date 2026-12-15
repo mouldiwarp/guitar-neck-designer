@@ -140,13 +140,22 @@ func flatHeadstockNeverThins(drop: Double, blend: Double) throws {
     // Untouched carve on the 1st-fret side of the curve.
     #expect(abs(model.bottomZ(start - 0.5, 0) + model.carveDepth(start - 0.5, 0)) < 1e-6)
     // Across the curve and the step: never thinner than the headstock, and only getting deeper up to the nut.
-    for y in [0.0, 10, -10] {
-        var last = thick(start, y)
+    // (Measured at the same share of the width, as the board itself narrows a little toward the nut.)
+    func across(_ x: Double, _ f: Double) -> Double { f * model.carveHalfWidth(min(x, xEnd)) }
+    for f in [0.0, 0.45, -0.45, 0.8] {
+        var last = thick(start, across(start, f))
         for x in stride(from: start, through: xEnd + 60, by: 0.5) {
-            let t = thick(x, y)
-            #expect(t >= min(thick(start, y), n.headstockThickness) - 1e-6, "x \(x) y \(y): \(t)")
-            if x <= xEnd { #expect(t >= last - 1e-6, "thins at x \(x) y \(y)"); last = t }
+            let t = thick(x, across(x, f))
+            #expect(t >= min(last, n.headstockThickness) - 1e-6 || x > xEnd, "x \(x) f \(f): \(t)")
+            #expect(t >= min(thick(start, across(start, f)), n.headstockThickness) - 1e-6, "x \(x) f \(f): \(t)")
+            if x <= xEnd { #expect(t >= last - 1e-6, "thins at x \(x) f \(f)"); last = t }
         }
+    }
+    // No wall under the board's edge: right up to the nut, the back meets the edge at the shoulder.
+    for x in stride(from: start, through: xEnd - 0.5, by: 0.5) {
+        let e = model.carveHalfWidth(x) - 0.05
+        // (A full C is steep at its edge anyway: about a tenth of its depth 0.05 mm in. The old wall was a third.)
+        #expect(model.depth(x, e) < max(0.5, n.shoulder) + 0.12 * model.depth(x, 0), "wall under the board at x \(x): \(model.depth(x, e))")
     }
     // At the nut the middle of the back is already the headstock's back...
     #expect(abs(model.bottomZ(xEnd - 0.01, 0) + n.headstockThickness + drop) < 0.01)
