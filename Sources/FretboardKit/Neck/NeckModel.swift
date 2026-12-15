@@ -151,13 +151,8 @@ public struct NeckModel {
     func carveCentre(_ x: Double) -> Double { max(max(0.5, p.shoulder) + 2, along(p.depthFirstFret, p.depthTwelfthFret, x) - t) }
 
     /// Depth of the full heel's cross-section.
-    func heelDepth(_ x: Double, _ y: Double) -> Double {
-        let hw = carveHalfWidth(x)
-        let hd = p.heelDepth - t
-        let rc = min(8, hd / 2)
-        let e = abs(y) - (hw - rc)
-        return e > 0 ? hd - rc + max(0, rc * rc - e * e).squareRoot() : hd
-    }
+    /// Flat bottom right across, so the bottom edges are sharp and straight.
+    func heelDepth(_ x: Double, _ y: Double) -> Double { p.heelDepth - t }
 
     /// Depth of the back below z = 0 (positive).
     public func depth(_ x: Double, _ y: Double) -> Double {
