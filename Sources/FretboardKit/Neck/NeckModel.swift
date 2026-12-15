@@ -77,37 +77,20 @@ public struct NeckModel {
     /// Where the flat headstock's back starts curving down from the carve (toward the 1st fret from the nut).
     var flatBackStart: Double { xEnd - max(1, xEnd - x1) * p.headstockBackBlend / 100 }
 
-    /// Flat headstock, a rounded transition that never thins:
-    /// - from the curve's start to the nut the carve keeps its rounded section while its middle deepens smoothly to
-    ///   the headstock's back (thickness plus face drop);
-    /// - past the nut the shoulders rise with the stepped-down face, always keeping wood under it, and fill out to
-    ///   the headstock's flat back once the face has finished stepping down.
+    /// Flat headstock: a cove. Between where the curve starts (toward the 1st fret) and the nut, every line along the
+    /// neck curves down from the carve to the headstock's back on a parabola: tangent to the carve where it starts,
+    /// getting steeper all the way, so the transition is concave everywhere (no bulge, no crease) and the neck only
+    /// gets deeper. At the nut the back is the headstock's flat back, which carries on under the stepped-down face.
     func flatDepth(_ x: Double, _ y: Double, neck: Double) -> Double {
         let back = flatBackDepth, start = flatBackStart
         guard x > start else { return neck }
-        let s0 = max(0.5, p.shoulder)
-        let c0 = carveCentre(start)
-        let w = Self.smooth((x - start) / max(1e-6, xEnd - start))
-        let centre = c0 + max(0, back - c0) * w
-        // The section keeps its shape from where the curve starts (only its depth changes), stretched across to the
-        // board's edge so the shoulder stays right under it (no wall under the board as the centre deepens).
-        let ys = y * carveHalfWidth(start) / max(1, carveHalfWidth(min(x, xEnd)))
-        if x <= xEnd { return carveDepth(start, ys, centre: centre) }
-        let sd = -topZ(x, y)
-        let sigma = Self.smooth((x - xEnd) / flatShoulderRun)
-        let edge = min(back, sd + s0 + (p.headstockThickness - s0) * sigma)
-        // The round back runs on into the headstock's flat back, the crease between them rounded off (more so as the
-        // flat comes up to meet it), never a cliff.
-        // Under the stepped face there is always at least as much wood as where the curve started.
-        let round = max(carveDepth(start, ys, centre: centre, lean: 1 - sigma),
-                        carveDepth(start, ys, centre: c0, lean: 1 - sigma) + sd)
-        return min(back, Self.smax(round, edge, 8 * sigma))
-    }
-
-    /// How far past the nut the shoulders take to fill out to the flat back: to the end of the face's step down.
-    var flatShoulderRun: Double {
-        let d = max(0, p.headstockDrop), r = max(p.headstockDropRadius, d)
-        return max(20, p.nutLedge + (r * r - (r - d) * (r - d)).squareRoot())
+        guard x < xEnd else { return back }
+        // The section where the cove starts, stretched to the board's width here (which narrows a touch toward
+        // the nut), so the back only ever gets deeper.
+        let ys = y * carveHalfWidth(start) / max(1, carveHalfWidth(x))
+        let n0 = max(neck, carveDepth(start, ys))
+        let u = (x - start) / max(1e-6, xEnd - start)
+        return n0 + max(0, back - n0) * u * u
     }
 
     /// Fender-style step down, `s` past where it starts: a circular arc that leaves the neck face at an angle and

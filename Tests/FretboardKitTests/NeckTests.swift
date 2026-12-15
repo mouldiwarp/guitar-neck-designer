@@ -127,8 +127,8 @@ func headstockThickness(angled: Bool, angle: Double) {
     #expect(abs(model.topZ(x0 + 120, 20) - model.bottomZ(x0 + 120, 20) - n.headstockThickness) < 0.05)
 }
 
-/// Flat headstock: the back curves down between the 1st fret and the nut, done by halfway, so the neck is never
-/// thinner going from the 1st fret into the headstock than the headstock itself, and never waists in between.
+/// Flat headstock: the back coves down between the 1st fret and the nut, so the neck is never thinner going from
+/// the 1st fret into the headstock than the headstock itself, never waists in between, and never bulges.
 @Test(arguments: [0.0, 9.0], [(50.0, NeckParameters.CarveProfile.round), (100.0, .round), (50.0, .gm4), (100.0, .gm4)])
 func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters.CarveProfile)) throws {
     let (blend, profile) = blendProfile
@@ -152,18 +152,19 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
             if x <= xEnd { #expect(t >= last - 1e-6, "thins at x \(x) f \(f)"); last = t }
         }
     }
-    // No wall under the board's edge: right up to the nut, the back meets the edge at the shoulder.
-    for x in stride(from: start, through: xEnd - 0.5, by: 0.5) {
-        let e = model.carveHalfWidth(x) - 0.05
-        // (A full C is steep at its edge anyway: about a tenth of its depth 0.05 mm in. The old wall was a third.)
-        #expect(model.depth(x, e) < max(0.5, n.shoulder) + 0.12 * model.depth(x, 0), "wall under the board at x \(x): \(model.depth(x, e))")
+    // A cove: along the neck the back only ever bends one way (concave, never bulging), at the centre, part way
+    // out and right at the board's edge.
+    for f in [0.0, 0.5, -0.8, 0.99] {
+        for x in stride(from: start + 0.5, through: xEnd - 0.5, by: 0.5) {
+            let h = 0.25, y = across(x, f)
+            let bend = model.depth(x + h, y) - 2 * model.depth(x, y) + model.depth(x - h, y)
+            #expect(bend >= -1e-3, "bulges at x \(x) f \(f): \(bend)")
+        }
     }
-    // At the nut the middle of the back is already the headstock's back...
-    #expect(abs(model.bottomZ(xEnd - 0.01, 0) + n.headstockThickness + drop) < 0.01)
-    // ...but the section is still rounded, not squared off: near the edges it is far shallower than the middle.
-    let hw = model.carveHalfWidth(xEnd)
-    #expect(model.depth(xEnd - 0.01, hw - 1) < 0.5 * model.depth(xEnd - 0.01, 0))
-    #expect(model.depth(xEnd - 0.01, hw * 0.7) < model.depth(xEnd - 0.01, 0) - 2)
+    // At the nut the back is the headstock's back, right across.
+    for f in [0.0, 0.5, 0.95] {
+        #expect(abs(model.bottomZ(xEnd - 0.01, across(xEnd, f)) + n.headstockThickness + drop) < 0.05)
+    }
     // Past the nut there is always wood under the stepped face, out to the edges of the headstock.
     for x in stride(from: xEnd, through: xEnd + 60, by: 0.5) {
         for y in stride(from: -45.0, through: 45, by: 1.5) {
