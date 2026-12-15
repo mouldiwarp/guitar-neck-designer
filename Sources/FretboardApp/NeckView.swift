@@ -95,6 +95,8 @@ struct NeckView: View {
                         LatchButton(title: p.title.uppercased(), on: p == preset) { preset = p; presetToken += 1 }.frame(width: 66)
                     }
                 }
+                LatchButton(title: "RE-CENTRE", on: false, tint: Theme.haze) { presetToken += 1 }.frame(width: 82)
+                    .help("Bring the neck back into view, in the current view")
                 Rectangle().fill(Theme.gold.opacity(0.25)).frame(width: 1, height: 20)
                 LatchButton(title: "BOARD", on: showBoard, tint: Theme.haze) { showBoard.toggle() }.frame(width: 62)
                 LatchButton(title: "SECTION", on: showSection, tint: Theme.haze) { showSection.toggle() }.frame(width: 72)
@@ -455,8 +457,8 @@ struct NeckViewer: NSViewRepresentable {
             func world(_ p: SIMD3<Double>) -> SCNVector3 { SCNVector3(p.x, p.z, -p.y) }
             let target = preset == .heelEnd ? SIMD3(0, 0, -15) : preset == .nutEnd ? SIMD3(length, 0, -15) : center
             cameraNode.position = world(target + dir * dist)
-            view?.zoomTarget = world(target)
             cameraNode.look(at: world(target), up: world(up), localFront: SCNVector3(0, 0, -1))
+            view?.useCamera(cameraNode, target: world(target))
         }
     }
 }
