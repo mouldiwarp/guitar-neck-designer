@@ -200,6 +200,23 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         try save(m, "neck-gm4-carve")
     }
 
+    /// The 3+3 from the CAD folder: 150.5 mm past the nut, 94 mm wide, symmetric, six 6 mm holes; builds closed.
+    @Test func threePlusThreeFromCAD() throws {
+        let board = FretboardLayout(FretboardParameters())
+        let s = try #require(HeadstockLibrary.all(board: board, neck: NeckParameters()).first { $0.id == "builtin.threePlusThreeCAD" })
+        let us = s.outline.map(\.x), vs = s.outline.map(\.y)
+        #expect(abs(us.max()! - 150.5) < 0.05 && abs(vs.max()! - 47) < 0.05 && abs(vs.min()! + 47) < 0.05)
+        #expect(s.holes.count == 6 && s.holes.allSatisfy { $0.diameter == 6 })
+        for h in s.holes { #expect(s.holes.contains { abs($0.center.x - h.center.x) < 0.02 && abs($0.center.y + h.center.y) < 0.02 }) }
+        var n = NeckParameters(); n.headstock = s.id
+        for angled in [false, true] {
+            n.headstockAngled = angled
+            let (m, w) = try NeckModel.build(board: board, neck: n)
+            #expect(m.isWatertight && genus(m) == (angled ? 0 : 6), "\(w)")
+            try save(m, "neck-\(angled ? "angled" : "flat")-h33cad")
+        }
+    }
+
     @Test func headstocksFaceTheRightWay() throws {
         let board = FretboardLayout(FretboardParameters())
         let shapes = HeadstockLibrary.all(board: board, neck: NeckParameters())

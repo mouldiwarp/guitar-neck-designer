@@ -125,21 +125,65 @@ public enum HeadstockLibrary {
             id: "builtin.sixInline", name: "Six in line",
             outline: outline(length: sl, treble: treble6, bass: bass6, tip: tip(sl, treble6(sl), bass6(sl), reach: 20)),
             holes: (0..<6).map { HeadstockShape.Hole(center: P(L + 50 + 25 * Double($0), 34)) })
-        return [paddle, threeThree, six] + gm4(a: a, ledge: L)
+        return [paddle, threeThree, six] + gm4(a: a, ledge: L) + [threePlusThree(a: a, ledge: L)]
     }
 
     /// The GM4 headstock (gm4-type-v1-alternate-truss-rod.FCStd): six in line, a straight bass edge carrying the
     /// tuners, with the low E tuner nearest the nut so every string runs straight from the nut to its post.
     /// Reverse is the same shape mirrored: tuners on the treble side, high E nearest the nut.
-    static func gm4(a: Double, ledge L: Double) -> [HeadstockShape] {
-        // From the nut end of the board, as drawn for a 22.5 mm half-width at the nut; the curves that leave the
-        // neck edges are moved out (or in) to meet this neck's width, fading away over the first 35 mm.
-        let w = gm4Outline[0].y.magnitude
+    /// A ring from a CAD outline drawn from u = 0 (the nut end) round the tip: the curves that leave the neck
+    /// edges are moved out (or in) to meet this neck's half-width `a`, fading away over the first 35 mm.
+    static func cadRing(_ cad: [P], a: Double, ledge L: Double) -> [P] {
+        let w = cad[0].y.magnitude
         func fit(_ q: P) -> P {
             let fade = 1 - smooth(q.x / 35)
             return P(q.x + L, q.y + (q.y < 0 ? -1 : 1) * (a - w) * fade)
         }
-        let ring = [P(-5, -a)] + (L > 0 ? [P(0, -a)] : []) + gm4Outline.map(fit) + (L > 0 ? [P(0, a)] : []) + [P(-5, a)]
+        return [P(-5, -a)] + (L > 0 ? [P(0, -a)] : []) + cad.map(fit) + (L > 0 ? [P(0, a)] : []) + [P(-5, a)]
+    }
+
+    /// The 3+3 headstock (CAD folder "3+3-Headstock", body V2): symmetric, drawn for a 43 mm nut,
+    /// 150.5 mm long and 94 mm wide, with 6 mm tuner holes as drawn.
+    static func threePlusThree(a: Double, ledge L: Double) -> HeadstockShape {
+        HeadstockShape(id: "builtin.threePlusThreeCAD", name: "3+3 (CAD)", outline: cadRing(h33Outline, a: a, ledge: L),
+                       holes: h33Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 6) })
+    }
+
+    static let h33Tuners: [P] = [P(52.12, -25.27), P(88.62, -15.27), P(125.12, -12.06),
+                                 P(52.12, 25.27), P(88.62, 15.27), P(125.12, 12.06)]
+
+    /// 3+3 outline beyond the nut end, from the treble side round the tip to the bass side (u along, v across).
+    static let h33Outline: [P] = [
+        P(0.00, -21.50), P(1.81, -21.72), P(3.62, -22.02), P(5.41, -22.38), P(7.19, -22.82), P(8.95, -23.32),
+        P(10.68, -23.90), P(12.39, -24.54), P(14.08, -25.25), P(15.73, -26.03), P(17.36, -26.88), P(18.94, -27.79),
+        P(20.49, -28.75), P(22.01, -29.79), P(23.47, -30.88), P(24.90, -32.02), P(26.28, -33.23), P(27.60, -34.48),
+        P(28.88, -35.79), P(30.11, -37.15), P(31.28, -38.56), P(32.39, -40.01), P(33.44, -41.50), P(34.44, -43.04),
+        P(35.37, -44.61), P(36.63, -47.00), P(40.14, -45.33), P(43.69, -43.73), P(47.26, -42.19), P(50.86, -40.72),
+        P(54.49, -39.32), P(58.14, -37.99), P(61.82, -36.72), P(65.52, -35.53), P(69.24, -34.40), P(72.99, -33.34),
+        P(76.75, -32.36), P(80.53, -31.44), P(84.32, -30.60), P(88.14, -29.82), P(91.96, -29.12), P(95.80, -28.49),
+        P(99.65, -27.93), P(103.51, -27.44), P(107.38, -27.03), P(111.25, -26.68), P(115.13, -26.41), P(119.01, -26.22),
+        P(122.90, -26.09), P(126.79, -26.04), P(130.68, -26.06), P(134.57, -26.15), P(138.45, -26.32), P(142.33, -26.56),
+        P(147.50, -26.99), P(147.09, -25.42), P(146.76, -23.84), P(146.50, -22.24), P(146.31, -20.63), P(146.19, -19.02),
+        P(146.14, -17.40), P(146.17, -15.78), P(146.27, -14.16), P(146.44, -12.55), P(146.68, -10.96), P(147.00, -9.37),
+        P(147.38, -7.79), P(147.84, -6.24), P(148.37, -4.71), P(148.96, -3.20), P(149.62, -1.73), P(150.50, -0.00),
+        P(149.76, 1.44), P(149.09, 2.91), P(148.48, 4.41), P(147.94, 5.94), P(147.47, 7.49), P(147.07, 9.06),
+        P(146.74, 10.64), P(146.48, 12.24), P(146.29, 13.85), P(146.18, 15.46), P(146.14, 17.08), P(146.17, 18.70),
+        P(146.28, 20.32), P(146.45, 21.93), P(146.70, 23.53), P(147.02, 25.11), P(147.50, 26.99), P(143.62, 26.66),
+        P(139.75, 26.39), P(135.86, 26.20), P(131.97, 26.08), P(128.08, 26.04), P(124.19, 26.07), P(120.31, 26.17),
+        P(116.42, 26.34), P(112.54, 26.59), P(108.66, 26.91), P(104.79, 27.30), P(100.93, 27.76), P(97.08, 28.29),
+        P(93.24, 28.90), P(89.41, 29.58), P(85.59, 30.33), P(81.79, 31.15), P(78.00, 32.05), P(74.24, 33.01),
+        P(70.49, 34.04), P(66.76, 35.15), P(63.05, 36.32), P(59.36, 37.56), P(55.70, 38.87), P(52.06, 40.25),
+        P(48.45, 41.70), P(44.87, 43.21), P(41.32, 44.79), P(36.63, 47.00), P(35.79, 45.37), P(34.89, 43.78),
+        P(33.92, 42.23), P(32.90, 40.72), P(31.81, 39.24), P(30.67, 37.81), P(29.47, 36.43), P(28.22, 35.10),
+        P(26.92, 33.82), P(25.56, 32.59), P(24.16, 31.41), P(22.71, 30.30), P(21.22, 29.24), P(19.69, 28.24),
+        P(18.12, 27.30), P(16.51, 26.43), P(14.87, 25.62), P(13.20, 24.88), P(11.50, 24.20), P(9.78, 23.59),
+        P(8.03, 23.05), P(6.26, 22.58), P(4.48, 22.18), P(2.68, 21.85), P(0.00, 21.50)
+    ]
+
+    static func gm4(a: Double, ledge L: Double) -> [HeadstockShape] {
+        // From the nut end of the board, as drawn for a 22.5 mm half-width at the nut; the curves that leave the
+        // neck edges are moved out (or in) to meet this neck's width, fading away over the first 35 mm.
+        let ring = cadRing(gm4Outline, a: a, ledge: L)
         let holes = gm4Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 7.5) }
         let normal = HeadstockShape(id: "builtin.gm4", name: "GM4", outline: ring, holes: holes)
         let reverse = HeadstockShape(id: "builtin.gm4Reverse", name: "GM4 reverse",
