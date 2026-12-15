@@ -230,10 +230,22 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         let adj = try #require(m.pockets.first { $0.name == "truss rod adjuster" })
         let chan = try #require(m.pockets.first { $0.name == "truss rod" })
         #expect(wheel.x0 == 0 && adj.x0 == wheel.x1 && chan.x0 == adj.x1)
+        // The recess matches the board's cutout: depth into the end and width.
+        #expect(wheel.x1 == m.board.params.cutoutDepth && wheel.y1 - wheel.y0 == m.board.params.cutoutWidth)
         #expect(abs(adj.x1 - adj.x0 - 60) < 1e-9 && abs(adj.y1 - adj.y0 - 9.25) < 1e-9 && adj.depth == 11.4)
         #expect(abs(chan.x1 - adj.x0 - rod) < 1e-9, "rod runs \(chan.x1 - adj.x0)")
         #expect(chan.depth == 9.5 && chan.x1 < m.xNut - 5)
         #expect(NeckParameters().problems(board: m.board.params).isEmpty)
+    }
+
+    /// Whatever the board's cutout is set to, the neck's recess follows it.
+    @Test func recessFollowsTheBoardCutout() throws {
+        var b = FretboardParameters(); b.cutoutDepth = 6; b.cutoutWidth = 22
+        let board = FretboardLayout(b)
+        let n = NeckParameters()
+        let m = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+        let wheel = try #require(m.pockets.first { $0.name == "spoke wheel" })
+        #expect(wheel.x1 == 6 && wheel.y0 == -11 && wheel.y1 == 11)
     }
 
     /// A set length overrides the scale; one too long for the neck is reported.

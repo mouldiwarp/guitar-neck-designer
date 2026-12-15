@@ -99,8 +99,9 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var adjusterWidth: Double = 9.25
     public var adjusterDepth: Double = 11.4
     public var adjusterLength: Double = 60.0
-    /// Spoke wheel pocket (under the board's end notch): diameter and depth.
+    /// No longer used: the spoke-wheel recess takes its size from the board's cutout. Kept for old project files.
     public var wheelDiameter: Double = 19.0
+    /// Spoke-wheel recess depth below the gluing face; its length and width match the board's cutout.
     public var wheelDepth: Double = 18.0
     /// Headstock access: channel width and length past the nut.
     public var accessWidth: Double = 10.0
@@ -117,8 +118,9 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     public init() {}
 
-    /// Where the rod starts (the inside edge of the spoke-wheel pocket), from the end of the board.
-    public func trussRodStart(notch: Double) -> Double { notch + wheelDiameter / 2 + 1 }
+    /// Where the rod starts, from the end of the board: the back wall of the spoke-wheel recess, which matches
+    /// the board's cutout depth.
+    public func trussRodStart(notch: Double) -> Double { notch }
 
     /// The rod length used: the set length, or 440 mm for scales of 25" and over, 420 mm below.
     public func rodLength(scale: Double) -> Double {

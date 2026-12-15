@@ -203,10 +203,11 @@ public struct NeckModel {
         case .spokeWheel:
             // Wheel at the heel; the rod's flared adjuster end sits next to it, the plain rod runs on toward the nut.
             let len = p.trussRodStart(notch: board.notchDepth)
-            let ww = (p.wheelDiameter + 1) / 2
+            let ww = board.notchHalfWidth
             let rod = p.rodLength(scale: board.params.scaleLength)
             let aw = max(p.adjusterWidth, p.trussRodWidth) / 2
-            out.append(Pocket(name: "spoke wheel", x0: 0, x1: len, y0: -ww, y1: ww, depth: p.wheelDepth))
+            // Recess under the board's cutout: the same depth into the end and the same width.
+            if len > 0 { out.append(Pocket(name: "spoke wheel", x0: 0, x1: len, y0: -ww, y1: ww, depth: p.wheelDepth)) }
             out.append(Pocket(name: "truss rod adjuster", x0: len, x1: len + p.adjusterLength, y0: -aw, y1: aw,
                               depth: max(p.adjusterDepth, p.trussRodDepth)))
             out.append(Pocket(name: "truss rod", x0: len + p.adjusterLength, x1: min(len + rod, xNut - 5), y0: -rw, y1: rw,

@@ -259,8 +259,10 @@ struct NeckSetupPanel: View {
                     NumberField(title: "Adjuster end length", value: $project.neck.adjusterLength)
                 }
                 if project.neck.trussRod == .spokeWheel {
-                    NumberField(title: "Wheel diameter", value: $project.neck.wheelDiameter)
-                    NumberField(title: "Wheel pocket depth", value: $project.neck.wheelDepth)
+                    NumberField(title: "Wheel recess depth (down)", value: $project.neck.wheelDepth)
+                    Text(String(format: "The recess matches the board's cutout: %.1f mm into the end, %.1f mm wide (set in the Designer tab).",
+                                store.layout.notchDepth, store.params.cutoutWidth))
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     if !store.params.hasSpokeWheelTrussRod {
                         Text("The board has no spoke-wheel cutout: turn it on in the Designer tab.")
                             .font(.system(size: 10)).foregroundStyle(Theme.warn)
