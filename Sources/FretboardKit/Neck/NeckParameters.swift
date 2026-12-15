@@ -63,35 +63,24 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     /// Id of a shape in the headstock library.
     public var headstock: String = "builtin.gm4"
-    /// Angled (tilted back from the neck plane) or flat (Fender style).
-    public var headstockAngled: Bool = false
-    /// Angled headstocks: the angle back from the neck plane, degrees. Kept while flat, so switching back restores it.
-    public var headstockAngle: Double = 13
+    /// The headstock is flat (Fender style): its face parallel to the neck's, stepped down below it.
     public var headstockThickness: Double = 14.5
-    /// Flat headstocks only: how far the face drops below the gluing face, Fender style (9 mm on the Pedro Bexiga
+    /// How far the face drops below the gluing face, Fender style (9 mm on the Pedro Bexiga
     /// neck), and the radius of the curve that takes the face down: it leaves the neck face at the nut end of the
     /// board (plus any straight past the nut) and meets the headstock face tangentially.
     public var headstockDrop: Double = 9
     public var headstockDropRadius: Double = 39
-    /// Flat headstocks only: the back curves from the neck carve down to the headstock's back between the 1st fret
+    /// The back curves from the neck carve down to the headstock's back between the 1st fret
     /// and the nut, so the neck is never thinner than the headstock there. Where the curve starts, as a percentage
     /// of the way from the nut back toward the 1st fret (100: from the 1st fret, the most gradual).
     public var headstockBackBlend: Double = 100
-    /// Length of the curve from the carve into the headstock.
-    public var headstockTransition: Double = 35.0
-    /// Angled headstocks: extra depth of the volute behind the nut; 0 for none.
-    public var voluteHeight: Double = 0
     /// Placement of the shape: along the neck, across it, turn (degrees) and mirror (left-handed shapes).
     public var headstockOffset: Double = 0
     public var headstockShift: Double = 0
     public var headstockRotation: Double = 0
     public var headstockMirrored: Bool = false
-    /// Tuner hole diameter, where the shape has holes. Drilled through on flat headstocks only.
+    /// Tuner hole diameter, for shapes whose holes don't set their own; drilled through the headstock.
     public var tunerHoleDiameter: Double = 10.0
-    /// Angled headstocks: each tuner hole is marked instead, with a shallow hole cut by a small bit, to start the
-    /// drill in the right place. Diameter of the marking bit, and the mark's depth at its centre (0: no marks).
-    public var tunerMarkDiameter: Double = 4.0
-    public var tunerMarkDepth: Double = 2.0
     /// Length of neck between the end of the board (or the nut) and where the headstock begins.
     public var nutLedge: Double = 0
 
@@ -159,20 +148,12 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         }
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }
-        if !headstockAngled {
-            if !(0...20).contains(headstockDrop) { e.append("The headstock step-down must be between 0 and 20 mm.") }
-            if headstockDrop > 0, headstockDropRadius < headstockDrop { e.append("The step-down curve radius must be at least the step-down.") }
-        }
-        if !headstockAngled, !(10...100).contains(headstockBackBlend) {
+        if !(0...20).contains(headstockDrop) { e.append("The headstock step-down must be between 0 and 20 mm.") }
+        if headstockDrop > 0, headstockDropRadius < headstockDrop { e.append("The step-down curve radius must be at least the step-down.") }
+        if !(10...100).contains(headstockBackBlend) {
             e.append("The back curve must start between 10% and 100% of the way from the nut to the 1st fret.")
         }
         if nutLedge < 0 { e.append("The straight past the nut can't be negative.") }
-        if headstockAngled, !(1...20).contains(headstockAngle) { e.append("Headstock angle must be between 1 and 20 degrees.") }
-        if headstockAngled, tunerMarkDepth > 0 {
-            if !(1...12).contains(tunerMarkDiameter) { e.append("The tuner marking bit must be between 1 and 12 mm.") }
-            if tunerMarkDepth > min(6, headstockThickness - 4) { e.append("Tuner marks must be no deeper than 6 mm, and leave 4 mm of headstock behind them.") }
-        }
-        if tunerMarkDepth < 0 { e.append("Tuner mark depth can't be negative (0 turns the marks off).") }
         if trussRod != .none {
             if trussRodDepth >= depthFirstFret - t - 4 { e.append("The truss rod channel leaves less than 4 mm of wood behind it at the 1st fret.") }
             if adjusterWidth < trussRodWidth || adjusterDepth < trussRodDepth {

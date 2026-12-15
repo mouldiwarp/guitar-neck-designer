@@ -20,14 +20,12 @@ private func save(_ m: IndexedMesh, _ name: String) throws {
     try STLWriter.binary(m).write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".stl"))
 }
 
-/// Flat and angled headstocks, with every shape, build a closed, sensible solid.
-@Test(arguments: [false, true])
-func neckBuildsWatertight(angled: Bool) throws {
+/// Every headstock shape builds a closed, sensible solid.
+@Test func neckBuildsWatertight() throws {
     let board = FretboardLayout(FretboardParameters())
     var n = NeckParameters()
-    n.headstockAngled = angled
     n.carbonSlots = 2
-    let kind = angled ? "angled" : "flat"
+    let kind = "flat"
     for s in shapes(board, n) {
         n.headstock = s.id
         var model = NeckModel(board: board, neck: n, shape: s)
@@ -35,8 +33,8 @@ func neckBuildsWatertight(angled: Bool) throws {
         let m = try model.mesh()
         print(kind, s.id, "triangles", m.triangles.count, "time", Date().timeIntervalSince(t0), "warnings", model.warnings)
         #expect(m.isWatertight, "\(kind) \(s.id)")
-        // The only holes through the neck are the tuner holes (none in an angled headstock).
-        #expect(genus(m) == (angled ? 0 : s.holes.count), "\(kind) \(s.id) genus \(genus(m))")
+        // The only holes through the neck are the tuner holes.
+        #expect(genus(m) == s.holes.count, "\(kind) \(s.id) genus \(genus(m))")
         #expect(m.volume > 100_000 && m.volume < 600_000, "\(kind) \(s.id) volume \(m.volume)")
         try save(m, "neck-\(kind)-\(s.id)")
     }
@@ -55,49 +53,17 @@ func neckBuildsWatertight(angled: Bool) throws {
     #expect(abs(model.depth(2, 0) + t - n.heelDepth) < 0.01)
 }
 
-/// The headstock is the set thickness (14.5 mm by default), flat or at any angle; flat ignores the angle.
-@Test(arguments: [(false, 13.0), (true, 7.0), (true, 13.0), (true, 17.0)])
-func headstockThickness(angled: Bool, angle: Double) {
+/// The headstock is the set thickness (14.5 mm by default), its face flat past the step-down.
+@Test func headstockThickness() {
     let board = FretboardLayout(FretboardParameters())
-    var n = NeckParameters()
+    let n = NeckParameters()
     #expect(n.headstockThickness == 14.5)
-    n.headstockAngled = angled
-    n.headstockAngle = angle
     let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
     let x = model.xBreak + 120
-    let th = (model.topZ(x, 30) - model.bottomZ(x, 30)) * cos((angled ? angle : 0) * .pi / 180)
-    #expect(abs(th - n.headstockThickness) < 0.05, "angled \(angled) \(angle)° thickness \(th)")
-    // The face drops away behind the nut by the angle, or stays flat.
+    let th = model.topZ(x, 30) - model.bottomZ(x, 30)
+    #expect(abs(th - n.headstockThickness) < 0.05, "thickness \(th)")
     let drop = model.topZ(model.xBreak + 100, 0) - model.topZ(model.xBreak + 50, 0)
-    #expect(abs(drop + (angled ? 50 * tan(angle * .pi / 180) : 0)) < 0.05, "drop \(drop)")
-}
-
-/// An angled headstock gets a 4 mm, 2 mm-deep mark at each tuner centre: blind (no hole through), centred where the
-/// tuner holes go along the face, and removing about a 4 mm cylinder 2 mm deep each.
-@Test func angledHeadstockTunerMarks() throws {
-    let board = FretboardLayout(FretboardParameters())
-    var n = NeckParameters()
-    n.headstockAngled = true
-    n.headstock = "builtin.threePlusThreeCAD"
-    let s = shapes(board, n).first { $0.id == n.headstock }!
-    var marked = NeckModel(board: board, neck: n, shape: s)
-    let m = try marked.mesh()
-    #expect(m.isWatertight)
-    #expect(genus(m) == 0)
-    #expect(marked.marks.count == s.holes.count)
-    // Centres: along the face from the nut, so foreshortened in plan by the angle.
-    let cosA = cos(n.headstockAngle * .pi / 180)
-    for (c, h) in zip(marked.marks, s.holes) {
-        #expect(abs(c.x - (board.xEnd + n.nutLedge + (h.center.x - n.nutLedge) * cosA)) < 1e-6)
-        #expect(abs(c.y - h.center.y) < 1e-6)
-    }
-    var none = n
-    none.tunerMarkDepth = 0
-    var plain = NeckModel(board: board, neck: none, shape: s)
-    let removed = try plain.mesh().volume - m.volume
-    let each = Double.pi * 2 * 2 * 2
-    #expect(abs(removed - Double(s.holes.count) * each) < 0.03 * Double(s.holes.count) * each, "removed \(removed)")
-    try save(m, "neck-angled-marks")
+    #expect(abs(drop) < 0.05, "drop \(drop)")
 }
 
 /// The flat headstock steps down like the Pedro Bexiga FreeCAD neck: the face leaves the neck face at the nut end of
@@ -209,12 +175,9 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         #expect(s.holes.count == 6 && s.holes.allSatisfy { $0.diameter == 6 })
         for h in s.holes { #expect(s.holes.contains { abs($0.center.x - h.center.x) < 0.02 && abs($0.center.y + h.center.y) < 0.02 }) }
         var n = NeckParameters(); n.headstock = s.id
-        for angled in [false, true] {
-            n.headstockAngled = angled
-            let (m, w) = try NeckModel.build(board: board, neck: n)
-            #expect(m.isWatertight && genus(m) == (angled ? 0 : 6), "\(w)")
-            try save(m, "neck-\(angled ? "angled" : "flat")-h33cad")
-        }
+        let (m, w) = try NeckModel.build(board: board, neck: n)
+        #expect(m.isWatertight && genus(m) == 6, "\(w)")
+        try save(m, "neck-flat-h33cad")
     }
 
     @Test func headstocksFaceTheRightWay() throws {

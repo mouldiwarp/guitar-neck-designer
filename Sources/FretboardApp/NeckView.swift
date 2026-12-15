@@ -102,9 +102,7 @@ struct NeckView: View {
                 Text("Drag to orbit · ⌘ + scroll or pinch to zoom").font(Theme.heading(10.5)).foregroundStyle(Theme.dim)
                 BigLampButton(title: "EXPORT NECK STL", systemImage: "square.and.arrow.up",
                               enabled: neckStore.mesh != nil && neckStore.errors.isEmpty) {
-                    neckStore.exportSTL(name: String(format: "neck_%@_%.0fmm.stl",
-                                                     project.neck.headstockAngled ? String(format: "%.0fdeg", project.neck.headstockAngle) : "flat",
-                                                     store.params.scaleLength))
+                    neckStore.exportSTL(name: String(format: "neck_%.0fmm.stl", store.params.scaleLength))
                 }
             }
             .padding(.horizontal, 14)
@@ -251,35 +249,17 @@ struct NeckSetupPanel: View {
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 }
-                HStack(spacing: 4) {
-                    LatchButton(title: "FLAT", on: !project.neck.headstockAngled) { project.neck.headstockAngled = false }
-                    LatchButton(title: "ANGLED", on: project.neck.headstockAngled) { project.neck.headstockAngled = true }
-                }
-                if project.neck.headstockAngled {
-                    NumberField(title: "Angle", value: $project.neck.headstockAngle, unit: "°")
-                }
                 NumberField(title: "Thickness", value: $project.neck.headstockThickness)
-                if !project.neck.headstockAngled {
-                    NumberField(title: "Face below neck face", value: $project.neck.headstockDrop)
-                    if project.neck.headstockDrop > 0 {
-                        NumberField(title: "Step-down curve radius", value: $project.neck.headstockDropRadius)
-                    }
-                    Text("Fender style: the face curves down from the nut end of the board to the headstock face. 9 mm on a 39 mm radius matches the Pedro Bexiga neck.")
-                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
-                    NumberField(title: "Back curve starts (nut → 1st fret)", value: $project.neck.headstockBackBlend, unit: "%")
-                    Text("The back curves down to the headstock's back between the 1st fret and the nut, keeping the neck's rounded section, so it never gets thinner. 100%: from the 1st fret, most gradual.")
-                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
-                    NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
-                } else {
-                    NumberField(title: "Volute", value: $project.neck.voluteHeight)
-                    NumberField(title: "Tuner mark bit", value: $project.neck.tunerMarkDiameter)
-                    NumberField(title: "Tuner mark depth", value: $project.neck.tunerMarkDepth)
-                    Text("A shallow hole at each tuner centre, to start the drill square to the face. Depth 0 turns them off.")
-                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
+                NumberField(title: "Face below neck face", value: $project.neck.headstockDrop)
+                if project.neck.headstockDrop > 0 {
+                    NumberField(title: "Step-down curve radius", value: $project.neck.headstockDropRadius)
                 }
-                if project.neck.headstockAngled {
-                    NumberField(title: "Neck to headstock curve", value: $project.neck.headstockTransition)
-                }
+                Text("Flat, Fender style: the face curves down from the nut end of the board to the headstock face. 9 mm on a 39 mm radius matches the Pedro Bexiga neck.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                NumberField(title: "Back curve starts (nut → 1st fret)", value: $project.neck.headstockBackBlend, unit: "%")
+                Text("The back curves down to the headstock's back between the 1st fret and the nut, keeping the neck's rounded section, so it never gets thinner. 100%: from the 1st fret, most gradual.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
                 NumberField(title: "Straight past the nut", value: $project.neck.nutLedge)
                 NumberField(title: "Move along", value: $project.neck.headstockOffset)
                 NumberField(title: "Move across", value: $project.neck.headstockShift)

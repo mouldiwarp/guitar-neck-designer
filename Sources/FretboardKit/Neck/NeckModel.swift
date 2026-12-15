@@ -12,15 +12,11 @@ public struct NeckModel {
     public let shape: HeadstockShape
     /// Things worth knowing that do not stop the build.
     public private(set) var warnings: [String] = []
-    /// Plan positions of the tuner marks in an angled headstock (filled in by `solid`).
-    public private(set) var marks: [P] = []
 
     let t: Double            // board thickness on the centre line
     let x1: Double, x12: Double
     public let xEnd: Double  // nut end of the board
-    public let xBreak: Double  // where the headstock face leaves the neck plane
-    let angled: Bool
-    let tanA: Double, cosA: Double
+    public let xBreak: Double  // where the headstock face starts stepping down (nut end plus any straight)
 
     /// A pocket cut from the top: a rectangle in plan, `depth` below the top surface.
     public struct Pocket: Sendable {
@@ -41,9 +37,6 @@ public struct NeckModel {
         x12 = board.fretX(min(12, board.params.fretCount))
         xEnd = board.xEnd
         xBreak = board.xEnd + neck.nutLedge
-        angled = neck.headstockAngled
-        let a = neck.headstockAngled ? neck.headstockAngle * .pi / 180 : 0
-        tanA = tan(a); cosA = cos(a)
         let placed = shape.placed(offset: neck.headstockOffset, shift: neck.headstockShift,
                                   rotation: neck.headstockRotation, mirrored: neck.headstockMirrored)
         self.shape = placed
@@ -53,25 +46,12 @@ public struct NeckModel {
     // MARK: Small helpers
 
     static func smooth(_ u: Double) -> Double { let c = min(1, max(0, u)); return c * c * (3 - 2 * c) }
-    /// Smooth maximum: rounds the crease where two surfaces meet, over about `k`.
-    static func smax(_ a: Double, _ b: Double, _ k: Double) -> Double {
-        guard k > 1e-9 else { return max(a, b) }
-        let h = max(k - abs(a - b), 0) / k
-        return max(a, b) + h * h * k / 4
-    }
-    /// 0 before -r, u after +r, a parabola between: a rounded hinge.
-    static func hinge(_ u: Double, _ r: Double) -> Double {
-        if u <= -r { return 0 }
-        if u >= r { return u }
-        return (u + r) * (u + r) / (4 * r)
-    }
 
     // MARK: Surfaces
 
     /// Height of the neck's top: the gluing face, then the headstock face.
     public func topZ(_ x: Double, _ y: Double) -> Double {
-        if angled { return -tanA * Self.hinge(x - xBreak, 6) }
-        return -Self.stepDown(x - xBreak, drop: p.headstockDrop, radius: p.headstockDropRadius)
+        -Self.stepDown(x - xBreak, drop: p.headstockDrop, radius: p.headstockDropRadius)
     }
 
     /// Depth of the flat headstock's back below the gluing face: its thickness under the stepped-down face.
@@ -199,28 +179,9 @@ public struct NeckModel {
         // Heel: full depth up to heelLength, an S-curve back to the carve over heelTransition.
         let ht = (x - p.heelLength) / max(1, p.heelTransition)
         let w = 1 - Self.smooth(ht)
-        var neck = carve + max(0, heelDepth(x, y) - carve) * w
+        let neck = carve + max(0, heelDepth(x, y) - carve) * w
         // Headstock.
-        let fadeStart = angled ? xBreak : xEnd
-        let c = 1 - Self.smooth((x - fadeStart) / max(1, p.headstockTransition))
-        let plate: Double, pw: Double
-        if angled {
-            if p.voluteHeight > 0 {
-                let hw = carveHalfWidth(x), g = (x - (xBreak + 8)) / 18
-                neck += p.voluteHeight * exp(-g * g) * max(0, 1 - (y / hw) * (y / hw))
-            }
-            plate = max(0, tanA * (x - xBreak) + p.headstockThickness / cosA)
-            pw = min(1, plate / 4)
-        } else {
-            let pr = Self.smooth((x - xEnd) / max(1, 0.6 * p.headstockTransition))
-            plate = (p.headstockThickness - topZ(x, y)) * pr
-            pw = pr
-        }
-        if !angled { return flatDepth(x, y, neck: neck) }
-        let k = 8 * min(1, 4 * min(c, pw))
-        let d = Self.smax(neck * c, plate, k)
-        // Never let the stepped-down face come through the back: keep at least the shoulder's wood under it.
-        return angled ? d : max(d, -topZ(x, y) + max(0.5, p.shoulder))
+        return flatDepth(x, y, neck: neck)
     }
 
     public func bottomZ(_ x: Double, _ y: Double) -> Double { -depth(x, y) }
@@ -274,12 +235,6 @@ public struct NeckModel {
 
     // MARK: Outline
 
-    /// Plan x of a point on the headstock face (an angled face is foreshortened in plan).
-    func planX(_ u: Double) -> Double {
-        let ledge = p.nutLedge
-        return xEnd + (u <= ledge || !angled ? u : ledge + (u - ledge) * cosA)
-    }
-
     /// Shaft stations from the heel end to the nut end, close together round the heel corners.
     func shaftStations(step: Double) -> [Double] {
         var xs: [Double] = []
@@ -310,18 +265,17 @@ public struct NeckModel {
     /// The solid: the neck body, and the strip of cut features down its middle.
     public mutating func solid(step: Double = 2) throws -> LayeredSolid {
         var probs = p.problems(board: board.params)
-        if !p.headstockAngled, carveDepth(xEnd, 0) > flatBackDepth + 1e-6 {
+        if carveDepth(xEnd, 0) > flatBackDepth + 1e-6 {
             probs.append(String(format: "The headstock's back (%.1f mm: thickness plus face drop) must be at least as deep as the neck at the nut (%.1f mm).",
                                 flatBackDepth, carveDepth(xEnd, 0)))
         }
         if !probs.isEmpty { throw BuildError.problems(probs) }
         warnings = []
-        marks = []
 
         guard let chainUV = shape.chain() else {
             throw BuildError.headstock("The headstock shape “\(shape.name)” does not reach the nut end: move it back.")
         }
-        let chain = chainUV.map { P(planX($0.x), $0.y) }
+        let chain = chainUV.map { P(xEnd + $0.x, $0.y) }
         let hwEnd = board.taperHalfWidth(at: xEnd)
         if let f = chainUV.first, let l = chainUV.last, abs(f.y + hwEnd) > 0.5 || abs(l.y - hwEnd) > 0.5 {
             warnings.append(String(format: "The headstock shape is %.1f mm wide where it meets the neck; the neck is %.1f mm.", l.y - f.y, 2 * hwEnd))
@@ -388,24 +342,9 @@ public struct NeckModel {
         if strip != nil, xm > xEnd + 1e-9 { head += [P(xEnd, ym), P(xm, ym), P(xm, -ym), P(xEnd, -ym)] }
         let outer = Outline.path(head + [head[0]], step: step)
         var holes: [[P]] = []
-        if !angled {
-            for h in shape.holes where h.center.x > 0 {
-                let d = h.diameter ?? p.tunerHoleDiameter
-                let c = P(planX(h.center.x), h.center.y)
-                holes.append(Outline.arc(c, d / 2, 0, -2 * .pi, step: 1.2))
-            }
-        } else if p.tunerMarkDepth > 0 {
-            // Marks: a flat-bottomed hole the marking bit cuts straight down, its centre where the drill point goes.
-            for h in shape.holes where h.center.x > 0 {
-                let c = P(planX(h.center.x), h.center.y)
-                let ring = Outline.arc(c, p.tunerMarkDiameter / 2, 0, 2 * .pi, step: 0.4)
-                holes.append(ring.reversed())
-                let floor = topZ(c.x, c.y) - p.tunerMarkDepth
-                marks.append(c)
-                S.add("tuner mark", outer: ring + [ring[0]], top: { _, _ in floor }, bottom: bottom)
-            }
-        } else if !shape.holes.isEmpty {
-            warnings.append("Tuner holes are not marked (mark depth is 0): drill them square to the headstock face.")
+        for h in shape.holes where h.center.x > 0 {
+            let d = h.diameter ?? p.tunerHoleDiameter
+            holes.append(Outline.arc(P(xEnd + h.center.x, h.center.y), d / 2, 0, -2 * .pi, step: 1.2))
         }
         S.add("headstock", outer: outer, holes: holes, top: top, bottom: bottom)
 
