@@ -232,7 +232,9 @@ struct NeckSetupPanel: View {
                 NumberField(title: "Shoulder under board edge", value: $project.neck.shoulder)
 
                 SectionLabel("Heel").padding(.top, 4)
-                NumberField(title: "Heel length", value: $project.neck.heelLength)
+                Text(String(format: "Flat for %.1f mm from the end, to halfway between the 15th and 16th frets (the body joins at the 16th). Nothing is carved there, so you can shape it by hand to suit the body.",
+                            NeckModel.heelFlatEnd(board: store.layout)))
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 NumberField(title: "Heel depth (with board)", value: $project.neck.heelDepth)
                 NumberField(title: "Heel curve length", value: $project.neck.heelTransition)
 

@@ -52,11 +52,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     // MARK: Heel
 
-    /// Length of the full-depth (bolt-on) heel from the end of the neck.
-    public var heelLength: Double = 76.0
+    // The full-depth heel is always flat from the end of the neck to halfway between the 15th and 16th frets
+    // (the body joins at the 16th), left square for carving by hand to suit the body: see NeckModel.heelFlatEnd.
     /// Heel depth with the fretboard.
     public var heelDepth: Double = 32.0
-    /// Length of the curve from the carve into the heel.
+    /// Length of the curve from the flat heel into the carve, toward the nut.
     public var heelTransition: Double = 45.0
 
     // MARK: Headstock

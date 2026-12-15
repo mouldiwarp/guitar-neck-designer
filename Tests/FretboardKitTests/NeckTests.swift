@@ -53,6 +53,29 @@ private func save(_ m: IndexedMesh, _ name: String) throws {
     #expect(abs(model.depth(2, 0) + t - n.heelDepth) < 0.01)
 }
 
+/// The heel is flat, square and full depth from the end to halfway between the 15th and 16th frets, for any
+/// carve and scale; the carve only starts past it.
+@Test(arguments: [(647.7, NeckParameters.CarveProfile.round), (628.65, .round), (647.7, .gm4)])
+func heelFlatToHalfwayBetween15And16(scale: Double, profile: NeckParameters.CarveProfile) {
+    var bp = FretboardParameters(); bp.scaleLength = scale
+    let board = FretboardLayout(bp)
+    var n = NeckParameters(); n.profile = profile
+    let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+    let end = NeckModel.heelFlatEnd(board: board)
+    #expect(abs(end - (board.fretX(15) + board.fretX(16)) / 2) < 1e-9)
+    #expect(end > board.fretX(16) && end < board.fretX(15))
+    let full = n.heelDepth - bp.thickness
+    var x = 0.0
+    while x <= end {
+        for y in stride(from: -25.0, through: 25.0, by: 2.5) where abs(y) < model.carveHalfWidth(x) - 0.5 {
+            #expect(abs(model.depth(x, y) - full) < 1e-9, "x \(x) y \(y)")
+        }
+        x += end / 40
+    }
+    // Past it, the curve into the carve has begun.
+    #expect(model.depth(end + n.heelTransition / 2, 0) < full - 0.5)
+}
+
 /// The headstock is the set thickness (14.5 mm by default), its face flat past the step-down.
 @Test func headstockThickness() {
     let board = FretboardLayout(FretboardParameters())

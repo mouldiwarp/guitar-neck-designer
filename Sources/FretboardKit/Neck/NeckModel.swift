@@ -205,6 +205,17 @@ public struct NeckModel {
     /// The carve's depth on the centreline, before any asymmetry.
     func carveCentre(_ x: Double) -> Double { max(max(0.5, p.shoulder) + 2, along(p.depthFirstFret, p.depthTwelfthFret, x) - t) }
 
+    /// The fret the body joins at; the heel stays flat to halfway between the fret before it and this one.
+    public static let bodyJoinFret = 16
+
+    /// Where the flat heel ends, from the heel end of the board: halfway between the 15th and 16th frets.
+    /// Nothing is carved behind it, so the heel can be shaped by hand to suit the body.
+    public static func heelFlatEnd(board: FretboardLayout) -> Double {
+        max(0, (board.fretX(bodyJoinFret - 1) + board.fretX(bodyJoinFret)) / 2)
+    }
+
+    var heelFlatEnd: Double { Self.heelFlatEnd(board: board) }
+
     /// Depth of the full heel's cross-section.
     /// Flat bottom right across, so the bottom edges are sharp and straight.
     func heelDepth(_ x: Double, _ y: Double) -> Double { p.heelDepth - t }
@@ -212,8 +223,8 @@ public struct NeckModel {
     /// Depth of the back below z = 0 (positive).
     public func depth(_ x: Double, _ y: Double) -> Double {
         let carve = carveDepth(x, y)
-        // Heel: full depth up to heelLength, an S-curve back to the carve over heelTransition.
-        let ht = (x - p.heelLength) / max(1, p.heelTransition)
+        // Heel: flat at full depth up to heelFlatEnd, then an S-curve into the carve over heelTransition.
+        let ht = (x - heelFlatEnd) / max(1, p.heelTransition)
         let w = 1 - Self.smooth(ht)
         let neck = carve + max(0, heelDepth(x, y) - carve) * w
         // Headstock.
