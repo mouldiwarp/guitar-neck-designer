@@ -99,9 +99,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var adjusterWidth: Double = 9.25
     public var adjusterDepth: Double = 11.4
     public var adjusterLength: Double = 60.0
-    /// Spoke wheel diameter: the recess must be deep enough, and the board's cutout wide enough, to take it.
+    /// Spoke wheel diameter: the recess must be deep enough to take it, and is widened past the board's cutout
+    /// if the wheel needs it (the board hides the extra).
     public var wheelDiameter: Double = 20.0
-    /// Spoke-wheel recess depth below the gluing face; its length and width match the board's cutout.
+    /// Spoke-wheel recess depth below the gluing face; at the heel's full depth or more it cuts right through.
+    /// Its length matches the board's cutout; its width is the cutout's, or the wheel's plus 1 mm if wider.
     public var wheelDepth: Double = 18.0
     /// Headstock access: channel width and length past the nut.
     public var accessWidth: Double = 10.0
@@ -172,10 +174,6 @@ public struct NeckParameters: Codable, Equatable, Sendable {
                 if wheelDepth < wheelDepthNeeded - 1e-9 {
                     e.append(String(format: "The wheel recess must go at least %.1f mm down to take a %.0f mm spoke wheel.", wheelDepthNeeded, wheelDiameter))
                 }
-                if board.hasSpokeWheelTrussRod, board.cutoutWidth < wheelDiameter - 1e-9 {
-                    e.append(String(format: "The board's cutout (%.1f mm wide) is narrower than the %.0f mm spoke wheel: widen it in the Designer tab.", board.cutoutWidth, wheelDiameter))
-                }
-                if wheelDepth >= heelDepth - t - 4 { e.append("The wheel recess leaves less than 4 mm of wood under it at the heel.") }
                 let end = trussRodStart(notch: L.notchDepth) + rodLength(scale: board.scaleLength)
                 if end > L.xNut - 5 {
                     e.append(String(format: "The %.0f mm rod runs to %.0f mm from the nut: it needs to stop at least 5 mm short. Use a shorter rod.",

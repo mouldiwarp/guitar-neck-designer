@@ -27,6 +27,8 @@ public struct NeckModel {
         public var name: String
         public var x0: Double, x1: Double, y0: Double, y1: Double
         public var depth: Double
+        /// Cut right through the neck (no floor).
+        public var through = false
         func covers(_ q: P) -> Bool { q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1 }
     }
     public private(set) var pockets: [Pocket] = []
@@ -203,11 +205,15 @@ public struct NeckModel {
         case .spokeWheel:
             // Wheel at the heel; the rod's flared adjuster end sits next to it, the plain rod runs on toward the nut.
             let len = p.trussRodStart(notch: board.notchDepth)
-            let ww = board.notchHalfWidth
+            // Never narrower than the board's cutout; wider when the wheel needs it (hidden under the board).
+            let ww = max(board.notchHalfWidth, (p.wheelDiameter + 1) / 2)
             let rod = p.rodLength(scale: board.params.scaleLength)
             let aw = max(p.adjusterWidth, p.trussRodWidth) / 2
             // Recess under the board's cutout: the same depth into the end and the same width.
-            if len > 0 { out.append(Pocket(name: "spoke wheel", x0: 0, x1: len, y0: -ww, y1: ww, depth: p.wheelDepth)) }
+            if len > 0 {
+                out.append(Pocket(name: "spoke wheel", x0: 0, x1: len, y0: -ww, y1: ww, depth: p.wheelDepth,
+                                  through: p.wheelDepth >= p.heelDepth - t - 1e-9))
+            }
             out.append(Pocket(name: "truss rod adjuster", x0: len, x1: len + p.adjusterLength, y0: -aw, y1: aw,
                               depth: max(p.adjusterDepth, p.trussRodDepth)))
             out.append(Pocket(name: "truss rod", x0: len + p.adjusterLength, x1: min(len + rod, xNut - 5), y0: -rw, y1: rw,
@@ -376,7 +382,9 @@ public struct NeckModel {
                 for j in 0..<(st.ys.count - 1) {
                     let xa = st.xs[i], xb = st.xs[i + 1], ya = st.ys[j], yb = st.ys[j + 1]
                     let c = P((xa + xb) / 2, (ya + yb) / 2)
-                    let d = pockets.filter { $0.covers(c) }.map(\.depth).max() ?? 0
+                    let over = pockets.filter { $0.covers(c) }
+                    if over.contains(where: \.through) { continue }
+                    let d = over.map(\.depth).max() ?? 0
                     let cell = Outline.path([P(xa, ya), P(xb, ya), P(xb, yb), P(xa, yb), P(xa, ya)], step: step)
                     if d > 0 {
                         S.add("pocket", outer: cell, top: { [self] x, y in max(topZ(x, y) - d, bottomZ(x, y) + 0.3) }, bottom: bottom)
@@ -386,7 +394,7 @@ public struct NeckModel {
                 }
             }
             // Wood left under each pocket.
-            for k in pockets {
+            for k in pockets where !k.through && k.name != "spoke wheel" {
                 var least = Double.infinity
                 for x in stride(from: k.x0, through: k.x1, by: 2) {
                     for y in [k.y0, (k.y0 + k.y1) / 2, k.y1] { least = min(least, topZ(x, y) - k.depth - bottomZ(x, y)) }

@@ -230,8 +230,8 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         let adj = try #require(m.pockets.first { $0.name == "truss rod adjuster" })
         let chan = try #require(m.pockets.first { $0.name == "truss rod" })
         #expect(wheel.x0 == 0 && adj.x0 == wheel.x1 && chan.x0 == adj.x1)
-        // The recess matches the board's cutout: depth into the end and width.
-        #expect(wheel.x1 == m.board.params.cutoutDepth && wheel.y1 - wheel.y0 == m.board.params.cutoutWidth)
+        // The recess matches the board's cutout depth; never narrower than the cutout, wide enough for the wheel.
+        #expect(wheel.x1 == m.board.params.cutoutDepth && wheel.y1 - wheel.y0 == max(m.board.params.cutoutWidth, 21))
         #expect(abs(adj.x1 - adj.x0 - 60) < 1e-9 && abs(adj.y1 - adj.y0 - 9.25) < 1e-9 && adj.depth == 11.4)
         #expect(abs(chan.x1 - adj.x0 - rod) < 1e-9, "rod runs \(chan.x1 - adj.x0)")
         #expect(chan.depth == 9.5 && chan.x1 < m.xNut - 5)
@@ -248,15 +248,23 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         #expect(wheel.x1 == 6 && wheel.y0 == -11 && wheel.y1 == 11)
     }
 
-    /// A 20 mm wheel fits the default 18 mm recess; a shallower recess or a narrower cutout is reported.
-    @Test func wheelMustFit() {
+    /// A 20 mm wheel fits the default 18 mm recess; a shallower one is reported. A bigger wheel widens the recess
+    /// past the board's cutout (no error), and a recess the full depth of the heel cuts through cleanly.
+    @Test func wheelMustFit() throws {
         let b = FretboardParameters()
         var n = NeckParameters()
         #expect(n.wheelDiameter == 20 && n.wheelDepthNeeded <= n.wheelDepth && n.problems(board: b).isEmpty)
         n.wheelDepth = 15
         #expect(n.problems(board: b).contains { $0.contains("20 mm spoke wheel") })
-        n.wheelDepth = 18; n.wheelDiameter = 22
-        #expect(n.problems(board: b).contains { $0.contains("narrower than the 22 mm") })
+        n.wheelDiameter = 25; n.wheelDepth = n.heelDepth - b.thickness
+        #expect(n.problems(board: b).isEmpty, "\(n.problems(board: b))")
+        let board = FretboardLayout(b)
+        let m = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+        let wheel = try #require(m.pockets.first { $0.name == "spoke wheel" })
+        #expect(wheel.through && wheel.y1 == 13)
+        let (mesh, w) = try NeckModel.build(board: board, neck: n)
+        #expect(mesh.isWatertight && !w.contains { $0.contains("spoke wheel") }, "\(w)")
+        try save(mesh, "neck-wheel-through")
     }
 
     /// A set length overrides the scale; one too long for the neck is reported.
