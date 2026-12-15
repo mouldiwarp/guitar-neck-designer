@@ -48,6 +48,10 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     /// board (plus any straight past the nut) and meets the headstock face tangentially.
     public var headstockDrop: Double = 9
     public var headstockDropRadius: Double = 39
+    /// Flat headstocks only: the back curves from the neck carve down to the headstock's back between the 1st fret
+    /// and the nut, so the neck is never thinner than the headstock there. Where the curve starts, as a percentage
+    /// of the way from the nut back toward the 1st fret (50: it is done by the halfway point, seen from the nut).
+    public var headstockBackBlend: Double = 50
     /// Length of the curve from the carve into the headstock.
     public var headstockTransition: Double = 35.0
     /// Angled headstocks: extra depth of the volute behind the nut; 0 for none.
@@ -103,6 +107,9 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if !headstockAngled {
             if !(0...20).contains(headstockDrop) { e.append("The headstock step-down must be between 0 and 20 mm.") }
             if headstockDrop > 0, headstockDropRadius < headstockDrop { e.append("The step-down curve radius must be at least the step-down.") }
+        }
+        if !headstockAngled, !(10...100).contains(headstockBackBlend) {
+            e.append("The back curve must start between 10% and 100% of the way from the nut to the 1st fret.")
         }
         if nutLedge < 0 { e.append("The straight past the nut can't be negative.") }
         if headstockAngled, !(1...20).contains(headstockAngle) { e.append("Headstock angle must be between 1 and 20 degrees.") }

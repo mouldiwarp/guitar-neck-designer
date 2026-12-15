@@ -72,6 +72,24 @@ public struct NeckModel {
         return -Self.stepDown(x - xBreak, drop: p.headstockDrop, radius: p.headstockDropRadius)
     }
 
+    /// Depth of the flat headstock's back below the gluing face: its thickness under the stepped-down face.
+    var flatBackDepth: Double { p.headstockThickness + max(0, p.headstockDrop) }
+    /// Where the flat headstock's back starts curving down from the carve (toward the 1st fret from the nut).
+    var flatBackStart: Double { xEnd - max(1, xEnd - x1) * p.headstockBackBlend / 100 }
+
+    /// Flat headstock: the carve, then between the 1st fret and the nut a smooth curve down to the headstock's
+    /// flat back, which it reaches at the nut, before the face starts to step down. Thickness never dips.
+    func flatDepth(_ x: Double, _ y: Double, neck: Double) -> Double {
+        let back = flatBackDepth
+        if x >= xEnd { return back }
+        let start = flatBackStart
+        guard x > start else { return neck }
+        // Hold the carve at its depth where the curve starts, so its own taper toward the nut can't thin it.
+        let held = max(neck, carveDepth(start, y))
+        let w = Self.smooth((x - start) / max(1e-6, xEnd - start))
+        return held + max(0, back - held) * w
+    }
+
     /// Fender-style step down, `s` past where it starts: a circular arc that leaves the neck face at an angle and
     /// meets the headstock face tangentially, `drop` lower.
     static func stepDown(_ s: Double, drop d: Double, radius: Double) -> Double {
@@ -140,6 +158,7 @@ public struct NeckModel {
             plate = (p.headstockThickness - topZ(x, y)) * pr
             pw = pr
         }
+        if !angled { return flatDepth(x, y, neck: neck) }
         let k = 8 * min(1, 4 * min(c, pw))
         let d = Self.smax(neck * c, plate, k)
         // Never let the stepped-down face come through the back: keep at least the shoulder's wood under it.
@@ -217,7 +236,11 @@ public struct NeckModel {
 
     /// The solid: the neck body, and the strip of cut features down its middle.
     public mutating func solid(step: Double = 2) throws -> LayeredSolid {
-        let probs = p.problems(board: board.params)
+        var probs = p.problems(board: board.params)
+        if !p.headstockAngled, carveDepth(xEnd, 0) > flatBackDepth + 1e-6 {
+            probs.append(String(format: "The headstock's back (%.1f mm: thickness plus face drop) must be at least as deep as the neck at the nut (%.1f mm).",
+                                flatBackDepth, carveDepth(xEnd, 0)))
+        }
         if !probs.isEmpty { throw BuildError.problems(probs) }
         warnings = []
         marks = []

@@ -126,3 +126,29 @@ func headstockThickness(angled: Bool, angle: Double) {
     // Full thickness under the headstock face.
     #expect(abs(model.topZ(x0 + 120, 20) - model.bottomZ(x0 + 120, 20) - n.headstockThickness) < 0.05)
 }
+
+/// Flat headstock: the back curves down between the 1st fret and the nut, done by halfway, so the neck is never
+/// thinner going from the 1st fret into the headstock than the headstock itself, and never waists in between.
+@Test(arguments: [0.0, 9.0], [50.0, 100.0])
+func flatHeadstockNeverThins(drop: Double, blend: Double) throws {
+    let board = FretboardLayout(FretboardParameters())
+    var n = NeckParameters(); n.headstockDrop = drop; n.headstockBackBlend = blend
+    let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+    let x1 = board.fretX(1), xEnd = board.xEnd
+    let start = xEnd - (xEnd - x1) * blend / 100
+    func thick(_ x: Double, _ y: Double) -> Double { model.topZ(x, y) - model.bottomZ(x, y) }
+    // Untouched carve on the 1st-fret side of the curve.
+    #expect(abs(model.bottomZ(start - 0.5, 0) + model.carveDepth(start - 0.5, 0)) < 1e-6)
+    // Across the curve and the step: never thinner than the headstock, and only getting deeper up to the nut.
+    for y in [0.0, 10, -10] {
+        var last = thick(start, y)
+        for x in stride(from: start, through: xEnd + 60, by: 0.5) {
+            let t = thick(x, y)
+            #expect(t >= min(thick(start, y), n.headstockThickness) - 1e-6, "x \(x) y \(y): \(t)")
+            if x <= xEnd { #expect(t >= last - 1e-6, "thins at x \(x) y \(y)"); last = t }
+        }
+    }
+    // At the nut the back is already the headstock's back.
+    #expect(abs(model.bottomZ(xEnd - 0.01, 0) + n.headstockThickness + drop) < 0.01)
+    #expect(abs(model.bottomZ(xEnd + 80, 5) + n.headstockThickness + drop) < 1e-6)
+}

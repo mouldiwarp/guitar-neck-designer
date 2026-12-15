@@ -193,6 +193,9 @@ struct NeckSetupPanel: View {
                     }
                     Text("Fender style: the face curves down from the nut end of the board to the headstock face. 9 mm on a 39 mm radius matches the Pedro Bexiga neck.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim)
+                    NumberField(title: "Back curve starts (nut → 1st fret)", value: $project.neck.headstockBackBlend, unit: "%")
+                    Text("The back curves down to the headstock's back between the 1st fret and the nut, so the neck never gets thinner. 50%: done by halfway.")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
                     NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
                 } else {
                     NumberField(title: "Volute", value: $project.neck.voluteHeight)
@@ -201,7 +204,9 @@ struct NeckSetupPanel: View {
                     Text("A shallow hole at each tuner centre, to start the drill square to the face. Depth 0 turns them off.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim)
                 }
-                NumberField(title: "Neck to headstock curve", value: $project.neck.headstockTransition)
+                if project.neck.headstockAngled {
+                    NumberField(title: "Neck to headstock curve", value: $project.neck.headstockTransition)
+                }
                 NumberField(title: "Straight past the nut", value: $project.neck.nutLedge)
                 NumberField(title: "Move along", value: $project.neck.headstockOffset)
                 NumberField(title: "Move across", value: $project.neck.headstockShift)
