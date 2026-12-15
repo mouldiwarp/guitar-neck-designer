@@ -1,7 +1,8 @@
 import SwiftUI
 import FretboardKit
 
-/// Every setting that has a default, editable. The values here are the starting point of each new project.
+/// Every fretboard setting that has a default, editable (the neck has its own page, Neck Defaults). The values
+/// here are the starting point of each new project.
 struct SettingsView: View {
     @EnvironmentObject var project: ProjectController
     @ObservedObject private var defaults = AppDefaults.shared
@@ -85,8 +86,8 @@ struct SettingsView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Defaults for new projects").font(Theme.headingBold(14)).foregroundStyle(Theme.offwhite)
-                Text("Changes are saved as you type and used by every new project (⌘N) and the next launch. They don't change the project that is open; use “Apply to open project” for that.")
+                Text("Fretboard defaults for new projects").font(Theme.headingBold(14)).foregroundStyle(Theme.offwhite)
+                Text("Changes are saved as you type and used by every new project (⌘N) and the next launch. They don't change the project that is open; use “Apply to open project” for that. The neck has its own page, Neck Defaults, and these buttons leave it alone.")
                     .font(Theme.heading(10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 if let e = defaults.loadError { Text(e).font(Theme.heading(10.5)).foregroundStyle(Theme.danger) }
             }
@@ -94,7 +95,7 @@ struct SettingsView: View {
             LatchButton(title: "USE OPEN PROJECT'S VALUES", on: false, height: 24) { adoptOpenProject() }.frame(width: 190)
             LatchButton(title: "APPLY TO OPEN PROJECT", on: false, height: 24) { applyToOpenProject() }.frame(width: 170)
             LatchButton(title: "RESET TO FACTORY", on: false, tint: Theme.danger, height: 24) { resetAll() }
-                .frame(width: 140).disabled(defaults.isFactory).opacity(defaults.isFactory ? 0.4 : 1)
+                .frame(width: 140).disabled(defaults.isFretboardFactory).opacity(defaults.isFretboardFactory ? 0.4 : 1)
         }
     }
 
@@ -106,19 +107,19 @@ struct SettingsView: View {
     }
 
     private func resetAll() {
-        if confirm("Reset every default to the factory value?", "Your saved defaults will be replaced. Open projects are not changed.", button: "Reset") {
-            defaults.resetToFactory(); syncLists()
+        if confirm("Reset every fretboard default to the factory value?", "Your saved fretboard defaults will be replaced. The neck defaults and open projects are not changed.", button: "Reset") {
+            defaults.resetFretboardToFactory(); syncLists()
         }
     }
 
     private func adoptOpenProject() {
-        if confirm("Use the open project's settings as your defaults?", "Every setting in the open project, apart from its inlay image, becomes the starting point of new projects.", button: "Use as defaults") {
+        if confirm("Use the open project's settings as your defaults?", "Every setting in the open project, apart from its inlay image and its neck, becomes the starting point of new projects.", button: "Use as defaults") {
             defaults.adopt(project.snapshot()); syncLists()
         }
     }
 
     private func applyToOpenProject() {
-        if confirm("Apply the defaults to the open project?", "All of the open project's settings are replaced by the defaults (its inlay image is kept). You can undo this by not saving.", button: "Apply") {
+        if confirm("Apply the defaults to the open project?", "All of the open project's settings but the neck are replaced by the defaults (its inlay image is kept). You can undo this by not saving.", button: "Apply") {
             project.applyDefaultsKeepingInlay()
         }
     }

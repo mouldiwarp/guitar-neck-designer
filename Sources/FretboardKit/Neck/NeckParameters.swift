@@ -52,8 +52,9 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     // MARK: Heel
 
-    // The full-depth heel is always flat from the end of the neck to halfway between the 15th and 16th frets
-    // (the body joins at the 16th), left square for carving by hand to suit the body: see NeckModel.heelFlatEnd.
+    /// The fret the body joins at. The full-depth heel is flat from the end of the neck to halfway between the
+    /// fret before it and this one, left square for carving by hand to suit the body: see NeckModel.heelFlatEnd.
+    public var bodyJoinFret: Int = 16
     /// Heel depth with the fretboard.
     public var heelDepth: Double = 32.0
     /// Length of the curve from the flat heel into the carve, toward the nut.
@@ -140,6 +141,9 @@ public struct NeckParameters: Codable, Equatable, Sendable {
             if carveStations.isEmpty { e.append("Pick a carve template or import a traced profile for the curves carve.") }
             if carveStations.contains(where: { !$0.isValid }) { e.append("A carve curve is damaged: pick a template or import it again.") }
             if !(-1...1).contains(carveFullness) { e.append("Carve fullness must be between -1 and 1.") }
+        }
+        if !(2...max(2, board.fretCount)).contains(bodyJoinFret) {
+            e.append("The body join fret must be between 2 and the board's last fret (\(board.fretCount)).")
         }
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }

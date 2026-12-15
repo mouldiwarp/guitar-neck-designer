@@ -61,7 +61,7 @@ func heelFlatToHalfwayBetween15And16(scale: Double, profile: NeckParameters.Carv
     let board = FretboardLayout(bp)
     var n = NeckParameters(); n.profile = profile
     let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
-    let end = NeckModel.heelFlatEnd(board: board)
+    let end = NeckModel.heelFlatEnd(board: board, neck: n)
     #expect(abs(end - (board.fretX(15) + board.fretX(16)) / 2) < 1e-9)
     #expect(end > board.fretX(16) && end < board.fretX(15))
     let full = n.heelDepth - bp.thickness
@@ -74,6 +74,18 @@ func heelFlatToHalfwayBetween15And16(scale: Double, profile: NeckParameters.Carv
     }
     // Past it, the curve into the carve has begun.
     #expect(model.depth(end + n.heelTransition / 2, 0) < full - 0.5)
+}
+
+/// A different body join moves the end of the flat heel with it.
+@Test func heelFollowsTheBodyJoinFret() {
+    let board = FretboardLayout(FretboardParameters())
+    var n = NeckParameters(); n.bodyJoinFret = 18
+    let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+    let end = NeckModel.heelFlatEnd(board: board, neck: n)
+    #expect(abs(end - (board.fretX(17) + board.fretX(18)) / 2) < 1e-9)
+    #expect(abs(model.depth(end - 0.1, 0) - (n.heelDepth - board.params.thickness)) < 1e-9)
+    n.bodyJoinFret = 40
+    #expect(!n.problems(board: board.params).isEmpty)
 }
 
 /// The headstock is the set thickness (14.5 mm by default), its face flat past the step-down.

@@ -8,18 +8,20 @@ extension Notification.Name {
 /// The app's tools. To add a tool, add a case here and fill in its title, icon, shortcut,
 /// content and (optionally) status; the shell, tab bar and View menu pick it up automatically.
 enum AppTab: String, CaseIterable, Identifiable {
-    case designer, neck, markers, toolpath, template, settings
+    // The tab bar shows them in this order.
+    case designer, markers, toolpath, neck, template, settings, neckSettings
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .designer: "Designer"
-        case .neck: "Neck"
+        case .designer: "Fretboard Designer"
+        case .neck: "Neck Designer"
         case .markers: "Markers"
         case .toolpath: "Toolpath"
         case .template: "Fret Template"
-        case .settings: "Defaults"
+        case .settings: "Fretboard Defaults"
+        case .neckSettings: "Neck Defaults"
         }
     }
 
@@ -30,7 +32,8 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .markers: "Fret dots & 12th fret inlay"
         case .toolpath: "G-code · WorkBee Z1+ or FoxAlien XE-Pro Ultra"
         case .template: "Chop-saw jig · marker-hole G-code"
-        case .settings: "Starting values for every setting"
+        case .settings: "Starting values for the fretboard"
+        case .neckSettings: "Starting values for the neck"
         }
     }
 
@@ -42,6 +45,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .toolpath: "scope"
         case .template: "ruler"
         case .settings: "slider.horizontal.3"
+        case .neckSettings: "slider.vertical.3"
         }
     }
 
@@ -50,9 +54,10 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .designer: "1"
         case .markers: "2"
         case .toolpath: "3"
-        case .template: "4"
-        case .settings: "5"
-        case .neck: "6"
+        case .neck: "4"
+        case .template: "5"
+        case .settings: "6"
+        case .neckSettings: "7"
         }
     }
 
@@ -72,6 +77,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .toolpath: ToolpathView()
         case .template: FretTemplateView()
         case .settings: SettingsView()
+        case .neckSettings: NeckDefaultsView()
         }
     }
 
@@ -82,7 +88,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .neck: NeckStatus()
         case .markers: MarkersStatus()
         case .toolpath: ToolpathStatus()
-        case .template, .settings: EmptyView()
+        case .template, .settings, .neckSettings: EmptyView()
         }
     }
 }
@@ -102,7 +108,7 @@ struct AppShell: View {
     /// `--toolpath` or `--inlay-image <file>` start on that tab (development aids).
     static var launchTab: AppTab {
         let a = CommandLine.arguments
-        return a.contains("--neck") ? .neck : a.contains("--settings") ? .settings : a.contains("--toolpath") ? .toolpath : (a.contains("--inlay-image") ? .markers : .designer)
+        return a.contains("--neck-defaults") ? .neckSettings : a.contains("--neck") ? .neck : a.contains("--settings") ? .settings : a.contains("--toolpath") ? .toolpath : (a.contains("--inlay-image") ? .markers : .designer)
     }
 
     var body: some View {
@@ -156,7 +162,7 @@ struct AppShell: View {
                     TabButton(tab: tab, selected: tab == selection, enabled: tab.isEnabled(store)) { select(tab) }
                 }
             }
-            Text(selection.subtitle).font(Theme.heading(11.5)).foregroundStyle(Theme.dim)
+            Text(selection.subtitle).font(Theme.heading(11.5)).foregroundStyle(Theme.dim).lineLimit(1)
             Spacer()
             selection.status
         }
@@ -186,7 +192,7 @@ private struct TabButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(enabled ? tab.title : "\(tab.title) needs a valid model. Fix the Designer inputs first.")
+        .help(enabled ? tab.title : "\(tab.title) needs a valid model. Fix the Fretboard Designer inputs first.")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

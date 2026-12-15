@@ -205,16 +205,15 @@ public struct NeckModel {
     /// The carve's depth on the centreline, before any asymmetry.
     func carveCentre(_ x: Double) -> Double { max(max(0.5, p.shoulder) + 2, along(p.depthFirstFret, p.depthTwelfthFret, x) - t) }
 
-    /// The fret the body joins at; the heel stays flat to halfway between the fret before it and this one.
-    public static let bodyJoinFret = 16
-
-    /// Where the flat heel ends, from the heel end of the board: halfway between the 15th and 16th frets.
-    /// Nothing is carved behind it, so the heel can be shaped by hand to suit the body.
-    public static func heelFlatEnd(board: FretboardLayout) -> Double {
-        max(0, (board.fretX(bodyJoinFret - 1) + board.fretX(bodyJoinFret)) / 2)
+    /// Where the flat heel ends, from the heel end of the board: halfway between the fret before the body join
+    /// and the join fret (the 15th and 16th by default). Nothing is carved behind it, so the heel can be shaped by
+    /// hand to suit the body.
+    public static func heelFlatEnd(board: FretboardLayout, neck: NeckParameters) -> Double {
+        let f = max(2, neck.bodyJoinFret)
+        return max(0, (board.fretX(f - 1) + board.fretX(f)) / 2)
     }
 
-    var heelFlatEnd: Double { Self.heelFlatEnd(board: board) }
+    var heelFlatEnd: Double { Self.heelFlatEnd(board: board, neck: p) }
 
     /// Depth of the full heel's cross-section.
     /// Flat bottom right across, so the bottom edges are sharp and straight.

@@ -21,7 +21,7 @@ final class NeckStore: ObservableObject {
         lastKey = (board, neck, strings)
         task?.cancel()
         guard boardErrors.isEmpty else {
-            errors = ["Fix the fretboard in the Designer tab first."]
+            errors = ["Fix the fretboard in the Fretboard Designer tab first."]
             return
         }
         let probs = neck.problems(board: board)
@@ -232,8 +232,10 @@ struct NeckSetupPanel: View {
                 NumberField(title: "Shoulder under board edge", value: $project.neck.shoulder)
 
                 SectionLabel("Heel").padding(.top, 4)
-                Text(String(format: "Flat for %.1f mm from the end, to halfway between the 15th and 16th frets (the body joins at the 16th). Nothing is carved there, so you can shape it by hand to suit the body.",
-                            NeckModel.heelFlatEnd(board: store.layout)))
+                LampStepper(title: "Body joins at fret", value: $project.neck.bodyJoinFret, range: 2...max(2, store.params.fretCount))
+                Text(String(format: "Flat for %.1f mm from the end, to halfway between the %@ and %@ frets. Nothing is carved there, so you can shape it by hand to suit the body.",
+                            NeckModel.heelFlatEnd(board: store.layout, neck: project.neck),
+                            ordinal(project.neck.bodyJoinFret - 1), ordinal(project.neck.bodyJoinFret)))
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 NumberField(title: "Heel depth (with board)", value: $project.neck.heelDepth)
                 NumberField(title: "Heel curve length", value: $project.neck.heelTransition)
@@ -297,7 +299,7 @@ struct NeckSetupPanel: View {
                                 project.neck.wheelDiameter, project.neck.wheelDepthNeeded, project.neck.heelDepth - store.params.thickness))
                         .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     if !store.params.hasSpokeWheelTrussRod {
-                        Text("The board has no spoke-wheel cutout: turn it on in the Designer tab.")
+                        Text("The board has no spoke-wheel cutout: turn it on in the Fretboard Designer tab.")
                             .font(.system(size: 10)).foregroundStyle(Theme.warn)
                     }
                 }

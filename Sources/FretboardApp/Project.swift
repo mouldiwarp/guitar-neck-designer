@@ -85,13 +85,17 @@ final class ProjectController: ObservableObject {
         if p.markers.mode.hasInlay && p.image == nil && model.markers.inlay.artwork == nil { markers.useDefaultImage() }
     }
 
-    /// Replaces every setting with the user's defaults, keeping the inlay image and artwork.
+    /// Replaces every setting but the neck with the user's defaults, keeping the inlay image and artwork.
     func applyDefaultsKeepingInlay() {
         var p = AppDefaults.shared.template
         p.image = snapshot().image
         p.markers.inlay.artwork = model.markers.inlay.artwork
+        p.neck = neck
         apply(p)
     }
+
+    /// Replaces the neck's settings with the user's neck defaults.
+    func applyNeckDefaults() { neck = AppDefaults.shared.template.neck }
 
     // MARK: Commands
 

@@ -25,12 +25,37 @@ final class AppDefaults: ObservableObject {
     }
 
     var template: ProjectFile { file.template }
-    var isFactory: Bool { file == DefaultsFile() }
+    // The Fretboard Defaults page looks after everything but the neck; the Neck Defaults page only the neck.
 
-    func resetToFactory() { file = DefaultsFile() }
+    /// Whether everything but the neck is at the factory values.
+    var isFretboardFactory: Bool {
+        var f = file
+        f.project.neck = NeckParameters()
+        return f == DefaultsFile()
+    }
 
-    /// Takes the given project's current values as the new defaults (the inlay image and artwork are not kept).
-    func adopt(_ p: ProjectFile) { file.project = p }
+    var isNeckFactory: Bool { file.project.neck == NeckParameters() }
+
+    /// Everything but the neck back to the factory values.
+    func resetFretboardToFactory() {
+        let neck = file.project.neck
+        var f = DefaultsFile()
+        f.project.neck = neck
+        file = f
+    }
+
+    func resetNeckToFactory() { file.project.neck = NeckParameters() }
+
+    /// Takes the given project's current values, all but the neck, as the new defaults (the inlay image and
+    /// artwork are not kept).
+    func adopt(_ p: ProjectFile) {
+        var q = p
+        q.neck = file.project.neck
+        file.project = q
+    }
+
+    /// Takes the given neck as the new neck defaults.
+    func adoptNeck(_ n: NeckParameters) { file.project.neck = n }
 
     private func save() {
         do {
