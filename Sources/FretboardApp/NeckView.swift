@@ -191,6 +191,10 @@ struct NeckSetupPanel: View {
                     NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
                 } else {
                     NumberField(title: "Volute", value: $project.neck.voluteHeight)
+                    NumberField(title: "Tuner mark bit", value: $project.neck.tunerMarkDiameter)
+                    NumberField(title: "Tuner mark depth", value: $project.neck.tunerMarkDepth)
+                    Text("A shallow hole at each tuner centre, to start the drill square to the face. Depth 0 turns them off.")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
                 }
                 NumberField(title: "Neck to headstock curve", value: $project.neck.headstockTransition)
                 NumberField(title: "Straight past the nut", value: $project.neck.nutLedge)

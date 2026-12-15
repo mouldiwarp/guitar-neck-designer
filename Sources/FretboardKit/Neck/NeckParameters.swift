@@ -56,6 +56,10 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var headstockMirrored: Bool = false
     /// Tuner hole diameter, where the shape has holes. Drilled through on flat headstocks only.
     public var tunerHoleDiameter: Double = 10.0
+    /// Angled headstocks: each tuner hole is marked instead, with a shallow hole cut by a small bit, to start the
+    /// drill in the right place. Diameter of the marking bit, and the mark's depth at its centre (0: no marks).
+    public var tunerMarkDiameter: Double = 4.0
+    public var tunerMarkDepth: Double = 2.0
     /// Length of neck between the end of the board (or the nut) and where the headstock begins.
     public var nutLedge: Double = 5.0
 
@@ -94,6 +98,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }
         if headstockAngled, !(1...20).contains(headstockAngle) { e.append("Headstock angle must be between 1 and 20 degrees.") }
+        if headstockAngled, tunerMarkDepth > 0 {
+            if !(1...12).contains(tunerMarkDiameter) { e.append("The tuner marking bit must be between 1 and 12 mm.") }
+            if tunerMarkDepth > min(6, headstockThickness - 4) { e.append("Tuner marks must be no deeper than 6 mm, and leave 4 mm of headstock behind them.") }
+        }
+        if tunerMarkDepth < 0 { e.append("Tuner mark depth can't be negative (0 turns the marks off).") }
         if trussRod != .none {
             if trussRodDepth >= depthFirstFret - t - 4 { e.append("The truss rod channel leaves less than 4 mm of wood behind it at the 1st fret.") }
             if carbonSlots == 1 { e.append("A single centre carbon rod would cut through the truss rod: use two, or no truss rod.") }

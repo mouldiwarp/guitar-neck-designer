@@ -71,3 +71,31 @@ func headstockThickness(angled: Bool, angle: Double) {
     let drop = model.topZ(model.xBreak + 100, 0) - model.topZ(model.xBreak + 50, 0)
     #expect(abs(drop + (angled ? 50 * tan(angle * .pi / 180) : 0)) < 0.05, "drop \(drop)")
 }
+
+/// An angled headstock gets a 4 mm, 2 mm-deep mark at each tuner centre: blind (no hole through), centred where the
+/// tuner holes go along the face, and removing about a 4 mm cylinder 2 mm deep each.
+@Test func angledHeadstockTunerMarks() throws {
+    let board = FretboardLayout(FretboardParameters())
+    var n = NeckParameters()
+    n.headstockAngled = true
+    n.headstock = "builtin.threeAndThree"
+    let s = shapes(board, n).first { $0.id == n.headstock }!
+    var marked = NeckModel(board: board, neck: n, shape: s)
+    let m = try marked.mesh()
+    #expect(m.isWatertight)
+    #expect(genus(m) == 0)
+    #expect(marked.marks.count == s.holes.count)
+    // Centres: along the face from the nut, so foreshortened in plan by the angle.
+    let cosA = cos(n.headstockAngle * .pi / 180)
+    for (c, h) in zip(marked.marks, s.holes) {
+        #expect(abs(c.x - (board.xEnd + n.nutLedge + (h.center.x - n.nutLedge) * cosA)) < 1e-6)
+        #expect(abs(c.y - h.center.y) < 1e-6)
+    }
+    var none = n
+    none.tunerMarkDepth = 0
+    var plain = NeckModel(board: board, neck: none, shape: s)
+    let removed = try plain.mesh().volume - m.volume
+    let each = Double.pi * 2 * 2 * 2
+    #expect(abs(removed - Double(s.holes.count) * each) < 0.03 * Double(s.holes.count) * each, "removed \(removed)")
+    try save(m, "neck-angled-marks")
+}

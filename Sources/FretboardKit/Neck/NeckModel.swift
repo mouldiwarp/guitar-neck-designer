@@ -12,6 +12,8 @@ public struct NeckModel {
     public let shape: HeadstockShape
     /// Things worth knowing that do not stop the build.
     public private(set) var warnings: [String] = []
+    /// Plan positions of the tuner marks in an angled headstock (filled in by `solid`).
+    public private(set) var marks: [P] = []
 
     let t: Double            // board thickness on the centre line
     let x1: Double, x12: Double
@@ -206,6 +208,7 @@ public struct NeckModel {
         let probs = p.problems(board: board.params)
         if !probs.isEmpty { throw BuildError.problems(probs) }
         warnings = []
+        marks = []
 
         guard let chainUV = shape.chain() else {
             throw BuildError.headstock("The headstock shape “\(shape.name)” does not reach the nut end: move it back.")
@@ -276,8 +279,18 @@ public struct NeckModel {
                 let c = P(planX(h.center.x), h.center.y)
                 holes.append(Outline.arc(c, d / 2, 0, -2 * .pi, step: 1.2))
             }
+        } else if p.tunerMarkDepth > 0 {
+            // Marks: a flat-bottomed hole the marking bit cuts straight down, its centre where the drill point goes.
+            for h in shape.holes where h.center.x > 0 {
+                let c = P(planX(h.center.x), h.center.y)
+                let ring = Outline.arc(c, p.tunerMarkDiameter / 2, 0, 2 * .pi, step: 0.4)
+                holes.append(ring.reversed())
+                let floor = topZ(c.x, c.y) - p.tunerMarkDepth
+                marks.append(c)
+                S.add("tuner mark", outer: ring + [ring[0]], top: { _, _ in floor }, bottom: bottom)
+            }
         } else if !shape.holes.isEmpty {
-            warnings.append("Tuner holes are not cut in an angled headstock: drill them square to its face.")
+            warnings.append("Tuner holes are not marked (mark depth is 0): drill them square to the headstock face.")
         }
         S.add("headstock", outer: outer, holes: holes, top: top, bottom: bottom)
 
