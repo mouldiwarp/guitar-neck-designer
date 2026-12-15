@@ -157,7 +157,10 @@ struct NeckSetupPanel: View {
                 ForEach(CarveTemplate.families, id: \.self) { f in
                     Section(f) {
                         ForEach(CarveTemplate.library.filter { $0.family == f }) { t in
-                            Button(String(format: "%@  ·  %.1f / %.1f mm", t.name, t.depthFirst, t.depthTwelfth)) { t.apply(to: &project.neck) }
+                            let d = t.depths(boardThickness: store.params.thickness)
+                            Button(String(format: "%@  ·  %.1f / %.1f mm", t.name, d.first, d.twelfth)) {
+                                t.apply(to: &project.neck, boardThickness: store.params.thickness)
+                            }
                         }
                     }
                 }
@@ -177,12 +180,6 @@ struct NeckSetupPanel: View {
 
     private var shapes: [HeadstockShape] { HeadstockLibrary.all(board: store.layout, neck: project.neck) }
 
-    private func isDepth(_ extra: Double) -> Bool {
-        let t = store.params.thickness, g = NeckParameters.gm4Depths
-        return abs(project.neck.depthFirstFret - (t + g.first + extra)) < 0.01
-            && abs(project.neck.depthTwelfthFret - (t + g.twelfth + extra)) < 0.01
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
@@ -190,11 +187,11 @@ struct NeckSetupPanel: View {
                 NumberField(title: "Depth at 1st fret (with board)", value: $project.neck.depthFirstFret)
                 NumberField(title: "Depth at 12th fret (with board)", value: $project.neck.depthTwelfthFret)
                 HStack(spacing: 4) {
-                    ForEach(NeckParameters.CarveProfile.allCases, id: \.self) { c in
-                        LatchButton(title: c == .round ? "ROUND" : c == .gm4 ? "GM4" : "TEMPLATE / TRACED",
+                    ForEach([NeckParameters.CarveProfile.round, .curves], id: \.self) { c in
+                        LatchButton(title: c == .round ? "ROUND (V TO U)" : "TEMPLATE / TRACED",
                                     on: project.neck.profile == c) {
                             if c == .curves && project.neck.carveStations.isEmpty, let t = CarveTemplate.library.first {
-                                t.apply(to: &project.neck)
+                                t.apply(to: &project.neck, boardThickness: store.params.thickness)
                             } else { project.neck.profile = c }
                         }
                     }
@@ -226,18 +223,9 @@ struct NeckSetupPanel: View {
                     Text("Shape: 1.5 V · 2 C (oval) · 2.5 full C · 3.5+ U (chunky)")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim)
                 } else {
-                    NumberField(title: "Fullness (0 = GM4)", value: $project.neck.gm4Fullness, unit: "")
-                    HStack(spacing: 4) {
-                        ForEach([("GM4 DEPTHS", 0.0), ("GM8 DEPTHS", 1.0)], id: \.0) { name, extra in
-                            LatchButton(title: name, on: isDepth(extra)) {
-                                let t = store.params.thickness, g = NeckParameters.gm4Depths
-                                project.neck.depthFirstFret = ((t + g.first + extra) * 100).rounded() / 100
-                                project.neck.depthTwelfthFret = ((t + g.twelfth + extra) * 100).rounded() / 100
-                            }
-                        }
-                    }
-                    Text("GM4 shape, at the depths above. Fullness: + fuller toward square, − slimmer toward a V. GM4 is 16.05 / 16.9 mm without the board at the 1st / 12th fret; the GM8 Horizon is 1 mm deeper.")
-                        .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    // Projects saved before the GM4 became a template.
+                    Text("This project uses the older built-in GM4 carve. Pick GM-Guitars · GM4 from the templates to switch to the template (the same shape).")
+                        .font(.system(size: 10)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
                 }
                 NumberField(title: "Bass side extra depth", value: $project.neck.asymmetry)
                 NumberField(title: "Shoulder under board edge", value: $project.neck.shoulder)

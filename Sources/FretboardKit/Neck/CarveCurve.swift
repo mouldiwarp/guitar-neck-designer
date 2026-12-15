@@ -77,14 +77,22 @@ public struct CarveTemplate: Identifiable, Sendable {
     public var asymmetry: Double = 0
     public var stations: [CarveStation]
     public var note: String
+    /// The depths are of the neck alone, under the board: the board's thickness is added when applied.
+    public var belowBoard = false
 
-    /// Sets the carve of `neck` to this template.
-    public func apply(to neck: inout NeckParameters) {
+    /// Depths with the board on a board `boardThickness` thick.
+    public func depths(boardThickness t: Double) -> (first: Double, twelfth: Double) {
+        belowBoard ? (depthFirst + t, depthTwelfth + t) : (depthFirst, depthTwelfth)
+    }
+
+    /// Sets the carve of `neck` to this template, for a board `boardThickness` thick at the centre.
+    public func apply(to neck: inout NeckParameters, boardThickness: Double = FretboardParameters().thickness) {
+        let d = depths(boardThickness: boardThickness)
         neck.profile = .curves
         neck.carveStations = stations
         neck.carveFullness = 0
-        neck.depthFirstFret = depthFirst
-        neck.depthTwelfthFret = depthTwelfth
+        neck.depthFirstFret = (d.first * 100).rounded() / 100
+        neck.depthTwelfthFret = (d.twelfth * 100).rounded() / 100
         neck.asymmetry = asymmetry
         neck.carveName = "\(family) · \(name)"
     }
@@ -117,7 +125,28 @@ extension CarveTemplate {
         return seen
     }
 
+    /// The GM4 neck's own carve (from its FreeCAD loft): the Bézier sections sampled at frets along a 25.5"
+    /// neck, the loft's two stations being 18 mm and 375 mm from the nut. `extra` mm deeper for the GM8 Horizon.
+    static func gm(_ name: String, extra: Double, note: String) -> CarveTemplate {
+        let L = 25.5 * 25.4
+        let stations = [0.5, 2, 4, 6, 8, 10, 12, 15].map { fret -> CarveStation in
+            let fromNut = L - L / pow(2, fret / 12)
+            let f = max(0, min(1, (fromNut - 18) / (375 - 18)))
+            let k = 0.8315 + (0.6610 - 0.8315) * f, m = 0.8667 + (0.9375 - 0.8667) * f
+            let curve = CarveStation.grid.map { r in NeckModel.bezier(r, hw: 1, depth: 1, shoulder: 0, across: k, down: m) }
+            return CarveStation(fret: fret, treble: curve, bass: curve)
+        }
+        let g = NeckParameters.gm4Depths
+        var t = CarveTemplate(id: "gmguitars." + name.lowercased().filter { $0.isLetter || $0.isNumber },
+                              family: "GM-Guitars", name: name, depthFirst: g.first + extra, depthTwelfth: g.twelfth + extra,
+                              stations: stations, note: note)
+        t.belowBoard = true
+        return t
+    }
+
     public static let library: [CarveTemplate] = [
+        gm("GM4", extra: 0, note: "The GM4 neck's carve, from its FreeCAD model: 16.05 / 16.9 mm under the board at the 1st / 12th fret. Fuller toward the heel, a soft ridge on the centre line."),
+        gm("GM8 Horizon", extra: 1, note: "The GM4 carve, 1 mm deeper: 17.05 / 17.9 mm under the board at the 1st / 12th fret."),
         make("Fender", "Modern C", inch(0.820), inch(0.870), first: (2.1, 2.0), twelfth: (2.1, 2.1),
              note: "Player / American Standard. An oval C, slim at the nut, little taper."),
         make("Fender", "Modern Deep C", inch(0.820), inch(0.920), first: (2.1, 2.1), twelfth: (2.2, 2.3),

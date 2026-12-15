@@ -37,18 +37,19 @@ private func saveSTL(_ m: IndexedMesh, _ name: String) throws {
     #expect(Set(CarveTemplate.library.map(\.id)).count == CarveTemplate.library.count)
     for tpl in CarveTemplate.library {
         var n = NeckParameters()
-        tpl.apply(to: &n)
+        tpl.apply(to: &n, boardThickness: t)
+        let d = tpl.depths(boardThickness: t)
         let probs = n.problems(board: board.params)
         if !probs.isEmpty {
             // Only the shallow necks (Ibanez) object, and only to the default 9.5 mm rod.
             #expect(probs.allSatisfy { $0.contains("truss rod channel") }, "\(tpl.id) \(probs)")
             n.trussRodDepth = 6; n.adjusterDepth = 7.5
-            if tpl.depthFirst - t < 11 { n.trussRod = .none }
+            if d.first - t < 11 { n.trussRod = .none }
         }
         #expect(n.problems(board: board.params).isEmpty, "\(tpl.id)")
         let model = NeckModel(board: board, neck: n, shape: gm4(board, n))
-        #expect(abs(model.section(fret: 1).depthWithBoard - tpl.depthFirst - tpl.asymmetry * 0) < 0.01, "\(tpl.id)")
-        #expect(abs(model.section(fret: 12).depthWithBoard - tpl.depthTwelfth) < 0.01, "\(tpl.id)")
+        #expect(abs(model.section(fret: 1).depthWithBoard - d.first) < 0.01, "\(tpl.id)")
+        #expect(abs(model.section(fret: 12).depthWithBoard - d.twelfth) < 0.01, "\(tpl.id)")
     }
 }
 
@@ -196,4 +197,29 @@ func templateMeshes(id: String) throws {
     #expect(abs(d.first - 21) < 0.15 && abs(d.twelfth - 23.2) < 0.15)
     let one = ProfileTrace.depths(at: [(5, 22)], x: x, currentTaper: 2)
     #expect(abs(one.twelfth - one.first - 2) < 1e-9 && one.first < 22 && one.twelfth > 22)
+}
+
+/// The GM-Guitars GM4 template is the built-in GM4 carve: same depths and, section by section, the same back.
+@Test func gm4TemplateMatchesBuiltIn() throws {
+    let board = FretboardLayout(FretboardParameters())
+    var old = NeckParameters(); old.profile = .gm4
+    let g = NeckParameters.gm4Depths, t = board.params.thickness
+    old.depthFirstFret = t + g.first; old.depthTwelfthFret = t + g.twelfth
+    var new = old
+    try #require(CarveTemplate.library.first { $0.id == "gmguitars.gm4" }).apply(to: &new, boardThickness: t)
+    #expect(abs(new.depthFirstFret - old.depthFirstFret) < 0.01 && abs(new.depthTwelfthFret - old.depthTwelfthFret) < 0.01)
+    let a = NeckModel(board: board, neck: old, shape: gm4(board, old))
+    let b = NeckModel(board: board, neck: new, shape: gm4(board, new))
+    var worst = 0.0
+    for fret in stride(from: 1.0, through: 20, by: 0.5) {
+        let x = a.xOfFret(fret), hw = a.carveHalfWidth(x)
+        for r in stride(from: -0.98, through: 0.98, by: 0.02) {
+            worst = max(worst, abs(a.carveDepth(x, r * hw) - b.carveDepth(x, r * hw)))
+        }
+    }
+    #expect(worst < 0.15, "worst \(worst) mm")
+    print("GM4 template vs built-in, worst", worst)
+    let (m, _) = try NeckModel.build(board: board, neck: new)
+    #expect(m.isWatertight && genus(m) == 6)
+    try saveSTL(m, "neck-tpl-gm4")
 }

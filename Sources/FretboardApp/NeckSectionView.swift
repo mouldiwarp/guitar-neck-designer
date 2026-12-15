@@ -19,7 +19,7 @@ struct NeckSectionPane: View {
     private var compareModel: NeckModel? {
         guard let tpl = CarveTemplate.library.first(where: { $0.id == compare }), let m = model else { return nil }
         var n = project.neck
-        tpl.apply(to: &n)
+        tpl.apply(to: &n, boardThickness: store.params.thickness)
         return NeckModel(board: m.board, neck: n, shape: m.shape)
     }
 
@@ -56,9 +56,8 @@ struct NeckSectionPane: View {
                 Text(String(format: "%.1f", fret)).font(Theme.caption(10.5)).foregroundStyle(Theme.amber).frame(width: 30)
             }
             HStack(spacing: 4) {
-                ForEach([0.5, 1, 5, 7, 12, lastFret], id: \.self) { f in
-                    LatchButton(title: f == 0.5 ? "NUT" : f == lastFret ? "LAST" : String(format: "%.0f", f),
-                                on: abs(fret - f) < 0.01) { fret = f }
+                ForEach([1.0, 5, 7, 12], id: \.self) { f in
+                    LatchButton(title: String(format: "%.0f", f), on: abs(fret - f) < 0.01) { fret = f }
                 }
             }
         }
