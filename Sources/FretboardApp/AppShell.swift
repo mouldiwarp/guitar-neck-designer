@@ -8,13 +8,14 @@ extension Notification.Name {
 /// The app's tools. To add a tool, add a case here and fill in its title, icon, shortcut,
 /// content and (optionally) status; the shell, tab bar and View menu pick it up automatically.
 enum AppTab: String, CaseIterable, Identifiable {
-    case designer, markers, toolpath, template, settings
+    case designer, neck, markers, toolpath, template, settings
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .designer: "Designer"
+        case .neck: "Neck"
         case .markers: "Markers"
         case .toolpath: "Toolpath"
         case .template: "Fret Template"
@@ -25,6 +26,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .designer: "Parametric fretboard STL"
+        case .neck: "Matching neck STL · beta"
         case .markers: "Fret dots & 12th fret inlay"
         case .toolpath: "G-code · WorkBee Z1+ or FoxAlien XE-Pro Ultra"
         case .template: "Chop-saw jig · marker-hole G-code"
@@ -35,6 +37,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .designer: "cube.transparent"
+        case .neck: "guitars"
         case .markers: "circle.grid.2x1"
         case .toolpath: "scope"
         case .template: "ruler"
@@ -49,6 +52,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .toolpath: "3"
         case .template: "4"
         case .settings: "5"
+        case .neck: "6"
         }
     }
 
@@ -63,6 +67,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     @ViewBuilder var content: some View {
         switch self {
         case .designer: DesignerView()
+        case .neck: NeckView()
         case .markers: MarkersView()
         case .toolpath: ToolpathView()
         case .template: FretTemplateView()
@@ -74,6 +79,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     @ViewBuilder var status: some View {
         switch self {
         case .designer: DesignerStatus()
+        case .neck: NeckStatus()
         case .markers: MarkersStatus()
         case .toolpath: ToolpathStatus()
         case .template, .settings: EmptyView()
@@ -96,7 +102,7 @@ struct AppShell: View {
     /// `--toolpath` or `--inlay-image <file>` start on that tab (development aids).
     static var launchTab: AppTab {
         let a = CommandLine.arguments
-        return a.contains("--settings") ? .settings : a.contains("--toolpath") ? .toolpath : (a.contains("--inlay-image") ? .markers : .designer)
+        return a.contains("--neck") ? .neck : a.contains("--settings") ? .settings : a.contains("--toolpath") ? .toolpath : (a.contains("--inlay-image") ? .markers : .designer)
     }
 
     var body: some View {

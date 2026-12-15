@@ -128,3 +128,28 @@ public enum HeadstockLibrary {
         return [paddle, threeThree, six]
     }
 }
+
+extension HeadstockLibrary {
+    /// Every shape on offer for a neck: the built-ins, then `extra` (imported sketches).
+    public static func all(board: FretboardLayout, neck: NeckParameters, extra: [HeadstockShape] = []) -> [HeadstockShape] {
+        builtins(a: board.taperHalfWidth(at: board.xEnd), ledge: neck.nutLedge) + extra
+    }
+}
+
+extension NeckModel {
+    /// The neck for a board: its mesh and anything worth a warning. Falls back to the first shape if the chosen
+    /// headstock is missing (an imported sketch that was deleted, say), and says so.
+    public static func build(board: FretboardLayout, neck: NeckParameters, extra: [HeadstockShape] = [],
+                             maxEdge: Double = 2) throws -> (mesh: IndexedMesh, warnings: [String]) {
+        let shapes = HeadstockLibrary.all(board: board, neck: neck, extra: extra)
+        var note: [String] = []
+        let shape: HeadstockShape
+        if let s = shapes.first(where: { $0.id == neck.headstock }) { shape = s } else {
+            shape = shapes[0]
+            note.append("The headstock “\(neck.headstock)” was not found; showing \(shape.name).")
+        }
+        var model = NeckModel(board: board, neck: neck, shape: shape)
+        let m = try model.mesh(maxEdge: maxEdge)
+        return (m, note + model.warnings)
+    }
+}

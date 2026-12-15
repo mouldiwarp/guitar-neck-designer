@@ -35,6 +35,7 @@ struct FretboardApp: App {
                 .environmentObject(project.model)
                 .environmentObject(project.toolpath)
                 .environmentObject(project.markers)
+                .environmentObject(project.neckStore)
                 .onAppear { delegate.project = project }
         }
         .defaultSize(width: 1560, height: 880)

@@ -109,6 +109,8 @@ final class ProjectController: ObservableObject {
 
     /// The neck's settings (saved with the project).
     @Published var neck = NeckParameters()
+    /// Builds the neck mesh for the Neck tab.
+    let neckStore = NeckStore()
 
     /// The file has a top-level "neck" key: the beta wrote it.
     static func hasNeck(_ data: Data) -> Bool {
