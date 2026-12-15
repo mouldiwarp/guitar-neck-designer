@@ -150,10 +150,21 @@ struct NeckSetupPanel: View {
                 SectionLabel("Carve")
                 NumberField(title: "Depth at 1st fret (with board)", value: $project.neck.depthFirstFret)
                 NumberField(title: "Depth at 12th fret (with board)", value: $project.neck.depthTwelfthFret)
-                NumberField(title: "Shape at 1st fret", value: $project.neck.shapeFirstFret, unit: "")
-                NumberField(title: "Shape at 12th fret", value: $project.neck.shapeTwelfthFret, unit: "")
-                Text("Shape: 1.5 V · 2 C (oval) · 2.5 full C · 3.5+ U (chunky)")
-                    .font(.system(size: 10)).foregroundStyle(Theme.dim)
+                HStack(spacing: 4) {
+                    ForEach(NeckParameters.CarveProfile.allCases, id: \.self) { c in
+                        LatchButton(title: c == .round ? "ROUND (V TO U)" : "GM4 CURVE",
+                                    on: project.neck.profile == c) { project.neck.profile = c }
+                    }
+                }
+                if project.neck.profile == .round {
+                    NumberField(title: "Shape at 1st fret", value: $project.neck.shapeFirstFret, unit: "")
+                    NumberField(title: "Shape at 12th fret", value: $project.neck.shapeTwelfthFret, unit: "")
+                    Text("Shape: 1.5 V · 2 C (oval) · 2.5 full C · 3.5+ U (chunky)")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
+                } else {
+                    Text("GM4: the back of the GM4 neck, fuller toward the heel. The GM4 is 16.0 mm deep at the nut end and 16.9 mm at the 12th fret, without the board.")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
                 NumberField(title: "Bass side extra depth", value: $project.neck.asymmetry)
                 NumberField(title: "Shoulder under board edge", value: $project.neck.shoulder)
 

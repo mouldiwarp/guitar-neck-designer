@@ -129,10 +129,11 @@ func headstockThickness(angled: Bool, angle: Double) {
 
 /// Flat headstock: the back curves down between the 1st fret and the nut, done by halfway, so the neck is never
 /// thinner going from the 1st fret into the headstock than the headstock itself, and never waists in between.
-@Test(arguments: [0.0, 9.0], [50.0, 100.0])
-func flatHeadstockNeverThins(drop: Double, blend: Double) throws {
+@Test(arguments: [0.0, 9.0], [(50.0, NeckParameters.CarveProfile.round), (100.0, .round), (50.0, .gm4), (100.0, .gm4)])
+func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters.CarveProfile)) throws {
+    let (blend, profile) = blendProfile
     let board = FretboardLayout(FretboardParameters())
-    var n = NeckParameters(); n.headstockDrop = drop; n.headstockBackBlend = blend
+    var n = NeckParameters(); n.headstockDrop = drop; n.headstockBackBlend = blend; n.profile = profile
     let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
     let x1 = board.fretX(1), xEnd = board.xEnd
     let start = xEnd - (xEnd - x1) * blend / 100
@@ -170,4 +171,44 @@ func flatHeadstockNeverThins(drop: Double, blend: Double) throws {
         }
     }
     #expect(abs(model.bottomZ(xEnd + 80, 5) + n.headstockThickness + drop) < 1e-6)
+}
+
+@Suite struct GM4Tests {
+    /// The GM4 carve against the GM4 FreeCAD model's sections (depth below the gluing face, mm), with that
+    /// model's depths and widths: centre 17.0 / 16.0 at the two loft stations, shoulder 1.
+    @Test func carveMatchesFreeCAD() {
+        // (half-width, centre depth, distance from nut, [(y, depth)])
+        let heel: [(Double, Double)] = [(5, 16.38), (10, 15.16), (14, 13.41), (18, 11.20), (20, 9.38), (24, 5.49), (26, 2.92)]
+        let head: [(Double, Double)] = [(14, 11.95), (20, 6.82), (22, 2.84)]
+        for (y, want) in heel {
+            let got = NeckModel.bezier(y, hw: 27.23, depth: 17.0, shoulder: 1, across: 0.6610, down: 0.9375)
+            #expect(abs(got - want) < 0.25, "heel y=\(y): \(got) vs \(want)")
+        }
+        for (y, want) in head {
+            let got = NeckModel.bezier(y, hw: 22.68, depth: 16.0, shoulder: 1, across: 0.8315, down: 0.8667)
+            #expect(abs(got - want) < 0.35, "head y=\(y): \(got) vs \(want)")
+        }
+    }
+
+    /// The GM4 carve with the GM4 headstock builds a closed solid.
+    @Test func gm4NeckBuilds() throws {
+        let board = FretboardLayout(FretboardParameters())
+        var n = NeckParameters(); n.profile = .gm4; n.headstock = "builtin.gm4"
+        let (m, w) = try NeckModel.build(board: board, neck: n)
+        #expect(m.isWatertight && genus(m) == 6, "\(w)")
+        try save(m, "neck-gm4-carve")
+    }
+
+    @Test func headstocksFaceTheRightWay() throws {
+        let board = FretboardLayout(FretboardParameters())
+        let shapes = HeadstockLibrary.all(board: board, neck: NeckParameters())
+        let g = try #require(shapes.first { $0.id == "builtin.gm4" })
+        let r = try #require(shapes.first { $0.id == "builtin.gm4Reverse" })
+        // Low E tuner nearest the nut on the bass side; the reverse puts the high E there, on the treble side.
+        #expect(g.holes.first!.center.y > 0 && r.holes.first!.center.y < 0)
+        // Meets the neck's width at the nut end.
+        let a = board.taperHalfWidth(at: board.xEnd)
+        let chain = try #require(g.chain())
+        #expect(abs(chain.first!.y.magnitude - a) < 0.05 && abs(chain.last!.y.magnitude - a) < 0.05)
+    }
 }

@@ -143,8 +143,26 @@ public struct NeckModel {
         let hw = carveHalfWidth(x)
         let s = edge ?? max(0.5, p.shoulder)
         let d = (centre ?? carveCentre(x)) + lean * p.asymmetry / 2 * max(-1, min(1, y / hw))
+        if p.profile == .gm4 {
+            // GM4 sections: 18 mm past the nut and 375 mm back from it; in between, and beyond, as the loft.
+            let f = max(0, min(1, (xEnd - x - 18) / (375 - 18)))
+            return Self.bezier(y, hw: hw, depth: d, shoulder: s, across: 0.8315 + (0.6610 - 0.8315) * f,
+                               down: 0.8667 + (0.9375 - 0.8667) * f)
+        }
         let n = max(1.2, min(5, along(p.shapeFirstFret, p.shapeTwelfthFret, x)))
         return Self.superellipse(y, hw: hw, depth: d, n: n, shoulder: s)
+    }
+
+    /// Quadratic Bézier half-section from the centre (0, depth) to the shoulder (hw, s), its middle pole at
+    /// `across` of the half-width and `down` of the way from the shoulder to the centre depth.
+    static func bezier(_ y: Double, hw: Double, depth: Double, shoulder s: Double, across k: Double, down m: Double) -> Double {
+        let r = abs(y) / hw
+        guard r < 1 else { return s }
+        // x(t)/hw = 2k t + (1 - 2k) t^2, rising for k < 1.
+        let a = 1 - 2 * k
+        let u = abs(a) < 1e-9 ? r / (2 * k) : (-2 * k + (4 * k * k + 4 * a * r).squareRoot()) / (2 * a)
+        let pole = s + m * (depth - s)
+        return (1 - u) * (1 - u) * depth + 2 * u * (1 - u) * pole + u * u * s
     }
 
     /// The carve's depth on the centreline, before any asymmetry.

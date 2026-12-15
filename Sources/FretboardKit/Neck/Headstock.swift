@@ -125,8 +125,52 @@ public enum HeadstockLibrary {
             id: "builtin.sixInline", name: "Six in line",
             outline: outline(length: sl, treble: treble6, bass: bass6, tip: tip(sl, treble6(sl), bass6(sl), reach: 20)),
             holes: (0..<6).map { HeadstockShape.Hole(center: P(L + 50 + 25 * Double($0), 34)) })
-        return [paddle, threeThree, six]
+        return [paddle, threeThree, six] + gm4(a: a, ledge: L)
     }
+
+    /// The GM4 headstock (gm4-type-v1-alternate-truss-rod.FCStd): six in line, a straight bass edge carrying the
+    /// tuners, with the low E tuner nearest the nut so every string runs straight from the nut to its post.
+    /// Reverse is the same shape mirrored: tuners on the treble side, high E nearest the nut.
+    static func gm4(a: Double, ledge L: Double) -> [HeadstockShape] {
+        // From the nut end of the board, as drawn for a 22.5 mm half-width at the nut; the curves that leave the
+        // neck edges are moved out (or in) to meet this neck's width, fading away over the first 35 mm.
+        let w = gm4Outline[0].y.magnitude
+        func fit(_ q: P) -> P {
+            let fade = 1 - smooth(q.x / 35)
+            return P(q.x + L, q.y + (q.y < 0 ? -1 : 1) * (a - w) * fade)
+        }
+        let ring = [P(-5, -a)] + (L > 0 ? [P(0, -a)] : []) + gm4Outline.map(fit) + (L > 0 ? [P(0, a)] : []) + [P(-5, a)]
+        let holes = gm4Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 7.5) }
+        let normal = HeadstockShape(id: "builtin.gm4", name: "GM4", outline: ring, holes: holes)
+        let reverse = HeadstockShape(id: "builtin.gm4Reverse", name: "GM4 reverse",
+                                     outline: ring.map { P($0.x, -$0.y) },
+                                     holes: holes.map { HeadstockShape.Hole(center: P($0.center.x, -$0.center.y), diameter: $0.diameter) })
+        return [normal, reverse]
+    }
+
+    /// GM4 tuner holes (7.5 mm), 22.6 mm apart along a line parallel to the bass edge.
+    static let gm4Tuners: [P] = [P(35, 20.92), P(57.6, 12.84), P(80.2, 4.76), P(102.8, -3.31), P(125.4, -11.39), P(148, -19.47)]
+
+    /// GM4 outline beyond the nut end, from the treble side round the tip to the bass side (u along, v across).
+    static let gm4Outline: [P] = [
+        P(0.00, -22.50), P(2.41, -22.57), P(4.81, -22.79), P(7.20, -23.15), P(9.56, -23.66),
+        P(11.88, -24.30), P(14.16, -25.09), P(16.39, -26.01), P(18.56, -27.06), P(20.66, -28.25), P(22.69, -29.55),
+        P(24.63, -30.98), P(26.48, -32.52), P(28.24, -34.17), P(29.90, -35.93), P(31.45, -37.78), P(32.88, -39.72),
+        P(34.19, -41.74), P(35.38, -43.84), P(36.44, -46.01), P(37.24, -47.90), P(43.88, -46.13), P(50.27, -44.58),
+        P(56.41, -43.25), P(62.33, -42.11), P(68.02, -41.17), P(74.19, -40.33), P(79.43, -39.78), P(84.47, -39.40),
+        P(89.32, -39.18), P(93.98, -39.12), P(98.46, -39.20), P(102.77, -39.44), P(105.99, -39.71),
+        P(110.01, -40.19), P(113.88, -40.80), P(117.60, -41.53), P(121.18, -42.39), P(124.62, -43.36),
+        P(127.94, -44.45), P(132.06, -46.04), P(135.10, -47.39), P(138.02, -48.86), P(140.84, -50.43),
+        P(143.55, -52.11), P(146.16, -53.90), P(147.84, -55.15), P(151.79, -53.57), P(155.35, -51.99),
+        P(158.45, -50.45), P(161.45, -48.79), P(163.97, -47.20), P(166.21, -45.62), P(166.91, -45.09),
+        P(168.79, -43.52), P(170.42, -41.95), P(171.83, -40.39), P(172.55, -39.48), P(173.64, -37.94),
+        P(174.35, -36.75), P(175.12, -35.20), P(175.73, -33.65), P(176.18, -32.09), P(176.36, -31.25),
+        P(176.59, -29.67), P(176.67, -28.06), P(176.65, -27.06), P(176.46, -25.07), P(176.13, -23.36),
+        P(175.64, -21.56), P(175.00, -19.74), P(174.19, -17.85), P(173.19, -15.90), P(171.41, -12.97),
+        P(25.87, 39.05), P(24.95, 37.23), P(23.91, 35.48), P(22.74, 33.82), P(21.45, 32.24), P(20.06, 30.75),
+        P(18.56, 29.37), P(16.97, 28.10), P(15.29, 26.95), P(13.54, 25.92), P(11.71, 25.02), P(9.83, 24.25),
+        P(7.90, 23.62), P(5.92, 23.12), P(3.92, 22.77), P(1.89, 22.56), P(0.00, 22.50)
+    ]
 }
 
 extension HeadstockLibrary {

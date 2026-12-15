@@ -12,7 +12,18 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         case headstockAccess
     }
 
+    /// The family of curve the back is carved to.
+    public enum CarveProfile: String, Codable, CaseIterable, Sendable {
+        /// A superellipse set by the shape numbers: V, C, D or U.
+        case round
+        /// The GM4 neck's carve: each side a quadratic Bézier from the centre to the shoulder, as lofted in the
+        /// GM4 FreeCAD model. Fuller toward the heel, a little more tapered at the nut; a soft ridge on the centre line.
+        case gm4
+    }
+
     // MARK: Carve
+
+    public var profile: CarveProfile = .round
 
     /// Neck depth with the fretboard, at the 1st and 12th frets.
     public var depthFirstFret: Double = 21.0
