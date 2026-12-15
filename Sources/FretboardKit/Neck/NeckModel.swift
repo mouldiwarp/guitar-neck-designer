@@ -1,0 +1,334 @@
+import Foundation
+import simd
+
+/// The neck as surfaces and an outline, built from the board's layout, the neck settings and a headstock shape.
+/// Same frame as the board: x from the heel end of the board toward the nut, y across (bass side positive), z up;
+/// the neck's gluing face is z = 0, under the board.
+public struct NeckModel {
+    public typealias P = SIMD2<Double>
+
+    public let board: FretboardLayout
+    public let p: NeckParameters
+    public let shape: HeadstockShape
+    /// Things worth knowing that do not stop the build.
+    public private(set) var warnings: [String] = []
+
+    let t: Double            // board thickness on the centre line
+    let x1: Double, x12: Double
+    public let xEnd: Double  // nut end of the board
+    public let xBreak: Double  // where the headstock face leaves the neck plane
+    let angled: Bool
+    let tanA: Double, cosA: Double
+
+    /// A pocket cut from the top: a rectangle in plan, `depth` below the top surface.
+    public struct Pocket: Sendable {
+        public var name: String
+        public var x0: Double, x1: Double, y0: Double, y1: Double
+        public var depth: Double
+        func covers(_ q: P) -> Bool { q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1 }
+    }
+    public private(set) var pockets: [Pocket] = []
+
+    public init(board: FretboardLayout, neck: NeckParameters, shape: HeadstockShape) {
+        self.board = board
+        self.p = neck
+        t = board.params.thickness
+        x1 = board.fretX(1)
+        x12 = board.fretX(min(12, board.params.fretCount))
+        xEnd = board.xEnd
+        xBreak = board.xEnd + neck.nutLedge
+        angled = neck.headstockAngle > 0.01
+        let a = neck.headstockAngle * .pi / 180
+        tanA = tan(a); cosA = cos(a)
+        let placed = shape.placed(offset: neck.headstockOffset, shift: neck.headstockShift,
+                                  rotation: neck.headstockRotation, mirrored: neck.headstockMirrored)
+        self.shape = placed
+        pockets = makePockets()
+    }
+
+    // MARK: Small helpers
+
+    static func smooth(_ u: Double) -> Double { let c = min(1, max(0, u)); return c * c * (3 - 2 * c) }
+    /// Smooth maximum: rounds the crease where two surfaces meet, over about `k`.
+    static func smax(_ a: Double, _ b: Double, _ k: Double) -> Double {
+        guard k > 1e-9 else { return max(a, b) }
+        let h = max(k - abs(a - b), 0) / k
+        return max(a, b) + h * h * k / 4
+    }
+    /// 0 before -r, u after +r, a parabola between: a rounded hinge.
+    static func hinge(_ u: Double, _ r: Double) -> Double {
+        if u <= -r { return 0 }
+        if u >= r { return u }
+        return (u + r) * (u + r) / (4 * r)
+    }
+
+    // MARK: Surfaces
+
+    /// Height of the neck's top: the gluing face, then the headstock face.
+    public func topZ(_ x: Double, _ y: Double) -> Double {
+        if angled { return -tanA * Self.hinge(x - xBreak, 6) }
+        return -p.headstockDrop * Self.smooth((x - xBreak) / 10)
+    }
+
+    /// Half-width of the neck's carve at x (the board's outline, continued past the nut end).
+    func carveHalfWidth(_ x: Double) -> Double {
+        x <= xEnd ? max(1, board.outlineHalfWidth(at: x)) : board.taperHalfWidth(at: x)
+    }
+
+    /// Value at x of something given at the 1st and 12th frets, carried on in a straight line.
+    func along(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        guard abs(x12 - x1) > 1e-6 else { return a }
+        return a + (b - a) * (x - x1) / (x12 - x1)
+    }
+
+    static func superellipse(_ y: Double, hw: Double, depth: Double, n: Double, shoulder s: Double) -> Double {
+        let r = abs(y) / hw
+        guard r < 1 else { return s }
+        return s + (depth - s) * pow(max(0, 1 - pow(r, n)), 1 / n)
+    }
+
+    /// Depth of the carved back below the gluing face, before the heel and headstock.
+    func carveDepth(_ x: Double, _ y: Double) -> Double {
+        let hw = carveHalfWidth(x)
+        let s = max(0.5, p.shoulder)
+        let d = max(s + 2, along(p.depthFirstFret, p.depthTwelfthFret, x) - t) + p.asymmetry / 2 * max(-1, min(1, y / hw))
+        let n = max(1.2, min(5, along(p.shapeFirstFret, p.shapeTwelfthFret, x)))
+        return Self.superellipse(y, hw: hw, depth: d, n: n, shoulder: s)
+    }
+
+    /// Depth of the full heel's cross-section.
+    func heelDepth(_ x: Double, _ y: Double) -> Double {
+        let hw = carveHalfWidth(x)
+        let hd = p.heelDepth - t
+        switch p.joint {
+        case .boltOn:
+            let rc = min(8, hd / 2)
+            let e = abs(y) - (hw - rc)
+            return e > 0 ? hd - rc + max(0, rc * rc - e * e).squareRoot() : hd
+        case .setNeck:
+            return Self.superellipse(y, hw: hw, depth: hd, n: 3, shoulder: max(0.5, p.shoulder))
+        }
+    }
+
+    /// Depth of the back below z = 0 (positive).
+    public func depth(_ x: Double, _ y: Double) -> Double {
+        if x < 0 { return p.tenonDepth }
+        let carve = carveDepth(x, y)
+        // Heel: full depth up to heelLength, an S-curve back to the carve over heelTransition.
+        let ht = (x - p.heelLength) / max(1, p.heelTransition)
+        let w = 1 - Self.smooth(ht)
+        var neck = carve + max(0, heelDepth(x, y) - carve) * w
+        // Headstock.
+        let fadeStart = angled ? xBreak : xEnd
+        let c = 1 - Self.smooth((x - fadeStart) / max(1, p.headstockTransition))
+        let plate: Double, pw: Double
+        if angled {
+            if p.voluteHeight > 0 {
+                let hw = carveHalfWidth(x), g = (x - (xBreak + 8)) / 18
+                neck += p.voluteHeight * exp(-g * g) * max(0, 1 - (y / hw) * (y / hw))
+            }
+            plate = max(0, tanA * (x - xBreak) + p.headstockThickness / cosA)
+            pw = min(1, plate / 4)
+        } else {
+            let pr = Self.smooth((x - xEnd) / max(1, 0.6 * p.headstockTransition))
+            plate = (p.headstockThickness - topZ(x, y)) * pr
+            pw = pr
+        }
+        let k = 8 * min(1, 4 * min(c, pw))
+        return Self.smax(neck * c, plate, k)
+    }
+
+    public func bottomZ(_ x: Double, _ y: Double) -> Double { -depth(x, y) }
+
+    // MARK: Pockets
+
+    var xNut: Double { board.xNut }
+
+    func makePockets() -> [Pocket] {
+        var out: [Pocket] = []
+        let rw = p.trussRodWidth / 2
+        switch p.trussRod {
+        case .none: break
+        case .spokeWheel:
+            let notch = board.notchDepth
+            let len = notch + p.wheelDiameter / 2 + 1
+            let ww = (p.wheelDiameter + 1) / 2
+            out.append(Pocket(name: "spoke wheel", x0: 0, x1: len, y0: -ww, y1: ww, depth: p.wheelDepth))
+            out.append(Pocket(name: "truss rod", x0: len, x1: xNut - p.trussRodNutGap, y0: -rw, y1: rw, depth: p.trussRodDepth))
+        case .headstockAccess:
+            let xa = xNut - 10
+            out.append(Pocket(name: "truss rod", x0: 20, x1: xa, y0: -rw, y1: rw, depth: p.trussRodDepth))
+            let aw = max(p.accessWidth, p.trussRodWidth) / 2
+            out.append(Pocket(name: "truss rod access", x0: xa, x1: xBreak + p.accessLength, y0: -aw, y1: aw, depth: p.trussRodDepth))
+        }
+        if p.carbonSlots > 0 {
+            let x0 = p.carbonEndGap, x1 = xNut - p.carbonEndGap
+            let cw = p.carbonWidth / 2
+            let ys = p.carbonSlots == 1 ? [0.0] : [-p.carbonSpacing / 2, p.carbonSpacing / 2]
+            for (i, yc) in ys.enumerated() {
+                out.append(Pocket(name: "carbon slot \(i + 1)", x0: x0, x1: x1, y0: yc - cw, y1: yc + cw, depth: p.carbonDepth))
+            }
+        }
+        return out.filter { $0.x1 > $0.x0 + 1 }
+    }
+
+    // MARK: Outline
+
+    /// Plan x of a point on the headstock face (an angled face is foreshortened in plan).
+    func planX(_ u: Double) -> Double {
+        let ledge = p.nutLedge
+        return xEnd + (u <= ledge || !angled ? u : ledge + (u - ledge) * cosA)
+    }
+
+    /// Shaft stations from the heel end to the nut end, close together round the heel corners.
+    func shaftStations(step: Double) -> [Double] {
+        var xs: [Double] = []
+        let r = board.cornerRadius, tx = board.cornerTangentX
+        if r > 0, tx > 0 {
+            let phiT = acos(max(-1, min(1, 1 - tx / r)))
+            let n = max(4, Int(ceil(phiT * r / (step / 2))))
+            xs += (0..<n).map { r * (1 - cos(phiT * Double($0) / Double(n))) }
+            xs += Outline.line(P(tx, 0), P(xEnd, 0), step: step).map(\.x)
+        } else {
+            xs += Outline.line(P(0, 0), P(xEnd, 0), step: step).map(\.x)
+        }
+        xs.append(xEnd)
+        return xs
+    }
+
+    public enum BuildError: Error, CustomStringConvertible {
+        case problems([String])
+        case headstock(String)
+        public var description: String {
+            switch self {
+            case .problems(let p): p.joined(separator: "\n")
+            case .headstock(let s): s
+            }
+        }
+    }
+
+    /// The solid: the neck body, the strip of cut features down its middle, and the tenon.
+    public mutating func solid(step: Double = 2) throws -> LayeredSolid {
+        let probs = p.problems(board: board.params)
+        if !probs.isEmpty { throw BuildError.problems(probs) }
+        warnings = []
+        if p.joint == .setNeck {
+            let side = depth(0, p.tenonWidth / 2)
+            if side < p.tenonDepth + 1 {
+                throw BuildError.problems([String(format: "The tenon is deeper than the heel at its sides (%.1f mm there): make it narrower or shallower.", side)])
+            }
+        }
+
+        guard let chainUV = shape.chain() else {
+            throw BuildError.headstock("The headstock shape “\(shape.name)” does not reach the nut end: move it back.")
+        }
+        let chain = chainUV.map { P(planX($0.x), $0.y) }
+        let hwEnd = board.taperHalfWidth(at: xEnd)
+        if let f = chainUV.first, let l = chainUV.last, abs(f.y + hwEnd) > 0.5 || abs(l.y - hwEnd) > 0.5 {
+            warnings.append(String(format: "The headstock shape is %.1f mm wide where it meets the neck; the neck is %.1f mm.", l.y - f.y, 2 * hwEnd))
+        }
+
+        // The strip of features: a grid of cells over every pocket edge.
+        var strip: (xs: [Double], ys: [Double])? = nil
+        if !pockets.isEmpty {
+            let yMax = pockets.map { max(abs($0.y0), abs($0.y1)) }.max()! + 2
+            var xs = Set([0.0]), ys = Set([-yMax, yMax])
+            for k in pockets { xs.formUnion([max(0, k.x0), k.x1]); ys.formUnion([k.y0, k.y1]) }
+            let sx = xs.sorted(), sy = ys.sorted()
+            let xMax = sx.last!
+            // The strip must stay inside the neck.
+            let tooWide = stride(from: 0.0, through: min(xMax, xEnd), by: 2).contains { carveHalfWidth($0) < yMax + 1 }
+            if tooWide { throw BuildError.problems(["The truss rod and carbon slots are too wide for the neck."]) }
+            strip = (sx, sy)
+        }
+
+        var S = LayeredSolid()
+        let top: (Double, Double) -> Double = { [self] x, y in topZ(x, y) }
+        let bottom: (Double, Double) -> Double = { [self] x, y in bottomZ(x, y) }
+
+        // Neck body: slabs along the shaft (beside the strip where it runs), then the headstock.
+        let ym = strip?.ys.last ?? 0, xm = strip?.xs.last ?? 0
+        var xs = shaftStations(step: step)
+        // A slab must not run past the end of the strip, or the strip's notch would leave a hole there.
+        var mustCut = -1
+        if strip != nil, xm > 1e-6, xm < xEnd - 1e-6 {
+            xs = xs.filter { abs($0 - xm) > 0.2 }
+            let k = xs.firstIndex { $0 > xm }!
+            xs.insert(xm, at: k)
+            mustCut = k
+        }
+        var cuts = [0]
+        for (i, x) in xs.enumerated().dropFirst() where x - xs[cuts.last!] >= 20 || i == xs.count - 1 || i == mustCut {
+            if i == xs.count - 1, i - cuts.last! < 2, cuts.count > 1, cuts.last! != mustCut { cuts.removeLast() }
+            cuts.append(i)
+        }
+        func hw(_ x: Double) -> Double { board.outlineHalfWidth(at: x) }
+        for k in 0..<(cuts.count - 1) {
+            let run = Array(xs[cuts[k]...cuts[k + 1]])
+            let xa = run.first!, xb = run.last!
+            if strip != nil, xa < xm - 1e-9 {
+                // Beside the strip (the strip runs at least to the end of a slab it starts in).
+                let lo = run.map { P($0, -hw($0)) } + [P(xb, -ym), P(xa, -ym)]
+                let hi = [P(xa, ym), P(xb, ym)] + run.reversed().map { P($0, hw($0)) }
+                S.add("neck", outer: Outline.path(lo + [lo[0]], step: step), top: top, bottom: bottom)
+                S.add("neck", outer: Outline.path(hi + [hi[0]], step: step), top: top, bottom: bottom)
+            } else {
+                let ring = run.map { P($0, -hw($0)) } + run.reversed().map { P($0, hw($0)) }
+                S.add("neck", outer: Outline.path(ring + [ring[0]], step: step), top: top, bottom: bottom)
+            }
+        }
+        // Headstock: from the nut end of the board, round the strip if it runs on.
+        var head = [P(xEnd, -hwEnd)] + chain + [P(xEnd, hwEnd)]
+        if strip != nil, xm > xEnd + 1e-9 { head += [P(xEnd, ym), P(xm, ym), P(xm, -ym), P(xEnd, -ym)] }
+        let outer = Outline.path(head + [head[0]], step: step)
+        var holes: [[P]] = []
+        if !angled {
+            for h in shape.holes where h.center.x > 0 {
+                let d = h.diameter ?? p.tunerHoleDiameter
+                let c = P(planX(h.center.x), h.center.y)
+                holes.append(Outline.arc(c, d / 2, 0, -2 * .pi, step: 1.2))
+            }
+        } else if !shape.holes.isEmpty {
+            warnings.append("Tuner holes are not cut in an angled headstock: drill them square to its face.")
+        }
+        S.add("headstock", outer: outer, holes: holes, top: top, bottom: bottom)
+
+        if let st = strip {
+            for i in 0..<(st.xs.count - 1) {
+                for j in 0..<(st.ys.count - 1) {
+                    let xa = st.xs[i], xb = st.xs[i + 1], ya = st.ys[j], yb = st.ys[j + 1]
+                    let c = P((xa + xb) / 2, (ya + yb) / 2)
+                    let d = pockets.filter { $0.covers(c) }.map(\.depth).max() ?? 0
+                    let cell = Outline.path([P(xa, ya), P(xb, ya), P(xb, yb), P(xa, yb), P(xa, ya)], step: step)
+                    if d > 0 {
+                        S.add("pocket", outer: cell, top: { [self] x, y in max(topZ(x, y) - d, bottomZ(x, y) + 0.3) }, bottom: bottom)
+                    } else {
+                        S.add("neck", outer: cell, top: top, bottom: bottom)
+                    }
+                }
+            }
+            // Wood left under each pocket.
+            for k in pockets {
+                var least = Double.infinity
+                for x in stride(from: k.x0, through: k.x1, by: 2) {
+                    for y in [k.y0, (k.y0 + k.y1) / 2, k.y1] { least = min(least, topZ(x, y) - k.depth - bottomZ(x, y)) }
+                }
+                if least < 2 { warnings.append(String(format: "Only %.1f mm of wood under the %@.", max(0, least), k.name)) }
+            }
+        }
+
+        if p.joint == .setNeck {
+            let tw = p.tenonWidth / 2
+            let ten = Outline.path([P(-p.tenonLength, -tw), P(0, -tw), P(0, tw), P(-p.tenonLength, tw), P(-p.tenonLength, -tw)], step: step)
+            S.add("tenon", outer: ten, top: { _, _ in 0 }, bottom: { [self] _, _ in -p.tenonDepth })
+        }
+        return S
+    }
+
+    public mutating func mesh(maxEdge: Double = 2) throws -> IndexedMesh {
+        let s = try solid(step: maxEdge)
+        let m = try s.mesh(maxEdge: maxEdge)
+        guard m.isWatertight else { throw LayeredSolid.Failure.notWatertight }
+        return m
+    }
+}

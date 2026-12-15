@@ -74,12 +74,12 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     public var trussRod: TrussRod = .spokeWheel
     public var trussRodWidth: Double = 6.35
-    public var trussRodDepth: Double = 11.0
+    public var trussRodDepth: Double = 9.5
     /// Distance from the nut end of the channel to the nut.
     public var trussRodNutGap: Double = 20.0
     /// Spoke wheel pocket (under the board's end notch): diameter and depth.
     public var wheelDiameter: Double = 19.0
-    public var wheelDepth: Double = 13.0
+    public var wheelDepth: Double = 18.0
     /// Headstock access: channel width and length past the nut.
     public var accessWidth: Double = 10.0
     public var accessLength: Double = 30.0

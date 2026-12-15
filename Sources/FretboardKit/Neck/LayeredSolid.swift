@@ -69,6 +69,7 @@ public struct LayeredSolid {
     /// are used as given, so densify them beforehand.
     public func mesh(maxEdge: Double) throws -> IndexedMesh {
         var pts = points
+        let regions = Self.resolveJunctions(regions, points)
         var w = Welder()
         var tris: [SIMD3<Int32>] = []
         // Vertex ids of each region's top and bottom, by point id.
@@ -102,6 +103,7 @@ public struct LayeredSolid {
                 .filter { $0.x != $0.y && $0.y != $0.z && $0.z != $0.x }
             guard !t.isEmpty else { throw Failure.badRegion(reg.name) }
             Self.refine(&t, &pts, maxLen: maxEdge)
+            Self.flip(&t, pts)
             for f in t {
                 tris.append(SIMD3(tv(r, Int(f.x)), tv(r, Int(f.y)), tv(r, Int(f.z))))
                 tris.append(SIMD3(bv(r, Int(f.x)), bv(r, Int(f.z)), bv(r, Int(f.y))))
@@ -171,6 +173,45 @@ public struct LayeredSolid {
         return m
     }
 
+    /// Adds to every ring edge the points of other rings that lie on it, so regions built separately share their
+    /// edges point for point (a T-junction would leave a crack).
+    static func resolveJunctions(_ regions: [Region], _ pts: [P]) -> [Region] {
+        let cell = 4.0
+        func key(_ p: P) -> SIMD2<Int> { SIMD2(Int(floor(p.x / cell)), Int(floor(p.y / cell))) }
+        var used = Set<Int>()
+        for r in regions { for ring in r.rings { used.formUnion(ring) } }
+        var grid: [SIMD2<Int>: [Int]] = [:]
+        for i in used { grid[key(pts[i]), default: []].append(i) }
+        let tol = 1e-5
+        return regions.map { reg in
+            var r = reg
+            r.rings = reg.rings.map { ring in
+                var out: [Int] = []
+                for k in 0..<ring.count {
+                    let a = ring[k], b = ring[(k + 1) % ring.count]
+                    out.append(a)
+                    let pa = pts[a], pb = pts[b], d = pb - pa
+                    let len2 = simd_length_squared(d)
+                    guard len2 > 0 else { continue }
+                    let lo = key(simd_min(pa, pb) - tol), hi = key(simd_max(pa, pb) + tol)
+                    var on: [(Double, Int)] = []
+                    for gx in lo.x...hi.x {
+                        for gy in lo.y...hi.y {
+                            for i in grid[SIMD2(gx, gy)] ?? [] where i != a && i != b {
+                                let t = simd_dot(pts[i] - pa, d) / len2
+                                guard t > 1e-9, t < 1 - 1e-9 else { continue }
+                                if simd_distance(pa + t * d, pts[i]) < tol { on.append((t, i)) }
+                            }
+                        }
+                    }
+                    out += on.sorted { $0.0 < $1.0 }.map(\.1)
+                }
+                return out
+            }
+            return r
+        }
+    }
+
     /// Splits interior edges longer than `maxLen` in two (both triangles sharing them). Boundary edges are kept.
     static func refine(_ tris: inout [SIMD3<Int32>], _ pts: inout [P], maxLen: Double) {
         let max2 = maxLen * maxLen
@@ -178,6 +219,7 @@ public struct LayeredSolid {
         var used = Set(pts.map(key))
         var skip = Set<UInt64>()
         for _ in 0..<80 {
+            flip(&tris, pts)
             var map: [UInt64: Int] = [:]
             map.reserveCapacity(tris.count * 3)
             for (i, t) in tris.enumerated() {
@@ -206,6 +248,41 @@ public struct LayeredSolid {
                 tris[ti] = SIMD3(a, m, c); tris.append(SIMD3(m, b, c))
                 tris[tj] = SIMD3(b, m, d); tris.append(SIMD3(m, a, d))
             }
+        }
+    }
+
+    /// Delaunay edge flips over the interior edges, so splitting long edges does not breed slivers.
+    static func flip(_ tris: inout [SIMD3<Int32>], _ pts: [P]) {
+        func orient(_ a: P, _ b: P, _ c: P) -> Double { (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) }
+        // > 0 when d is inside the circle through a, b, c (counter-clockwise).
+        func incircle(_ a: P, _ b: P, _ c: P, _ d: P) -> Double {
+            let ax = a.x - d.x, ay = a.y - d.y, bx = b.x - d.x, by = b.y - d.y, cx = c.x - d.x, cy = c.y - d.y
+            let a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy
+            return ax * (by * c2 - b2 * cy) - ay * (bx * c2 - b2 * cx) + a2 * (bx * cy - by * cx)
+        }
+        var map: [UInt64: Int] = [:]
+        map.reserveCapacity(tris.count * 3)
+        for (i, t) in tris.enumerated() {
+            for (a, b) in [(t.x, t.y), (t.y, t.z), (t.z, t.x)] { map[IndexedMesh.key(a, b)] = i }
+        }
+        var stack: [(Int32, Int32)] = []
+        for t in tris { for (a, b) in [(t.x, t.y), (t.y, t.z), (t.z, t.x)] where a < b { stack.append((a, b)) } }
+        var budget = tris.count * 20
+        while let (a, b) = stack.popLast(), budget > 0 {
+            budget -= 1
+            guard let ti = map[IndexedMesh.key(a, b)], let tj = map[IndexedMesh.key(b, a)], ti != tj else { continue }
+            let c = other(tris[ti], a, b), d = other(tris[tj], a, b)
+            let pa = pts[Int(a)], pb = pts[Int(b)], pc = pts[Int(c)], pd = pts[Int(d)]
+            let scale = max(simd_distance_squared(pa, pb), 1e-12)
+            guard incircle(pa, pb, pc, pd) > 1e-9 * scale * scale else { continue }
+            // The new edge c-d must lie inside the quad.
+            guard orient(pc, pa, pd) > 1e-12 * scale, orient(pd, pb, pc) > 1e-12 * scale else { continue }
+            map[IndexedMesh.key(a, b)] = nil; map[IndexedMesh.key(b, a)] = nil
+            tris[ti] = SIMD3(c, a, d); tris[tj] = SIMD3(d, b, c)
+            for (i, t) in [(ti, tris[ti]), (tj, tris[tj])] {
+                for (u, v) in [(t.x, t.y), (t.y, t.z), (t.z, t.x)] { map[IndexedMesh.key(u, v)] = i }
+            }
+            stack += [(c, a), (a, d), (d, b), (b, c)]
         }
     }
 
