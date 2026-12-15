@@ -13,7 +13,7 @@ struct NeckSectionPane: View {
         let board = store.layout
         let shapes = HeadstockLibrary.all(board: board, neck: project.neck)
         guard let shape = shapes.first(where: { $0.id == project.neck.headstock }) ?? shapes.first else { return nil }
-        return NeckModel(board: board, neck: project.neck, shape: shape)
+        return NeckModel(board: board, neck: project.neck, shape: shape, strings: store.markers.strings)
     }
 
     private var compareModel: NeckModel? {

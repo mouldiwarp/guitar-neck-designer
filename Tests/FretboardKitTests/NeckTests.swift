@@ -172,8 +172,8 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         let s = try #require(HeadstockLibrary.all(board: board, neck: NeckParameters()).first { $0.id == "builtin.threePlusThreeCAD" })
         let us = s.outline.map(\.x), vs = s.outline.map(\.y)
         #expect(abs(us.max()! - 150.5) < 0.05 && abs(vs.max()! - 47) < 0.05 && abs(vs.min()! + 47) < 0.05)
-        #expect(s.holes.count == 6 && s.holes.allSatisfy { $0.diameter == 6 })
-        for h in s.holes { #expect(s.holes.contains { abs($0.center.x - h.center.x) < 0.02 && abs($0.center.y + h.center.y) < 0.02 }) }
+        #expect(s.holes.count == 6 && HeadstockShape.tunerHoleDiameter == 6)
+        for h in s.holes { #expect(s.holes.contains { abs($0.x - h.x) < 0.02 && abs($0.y + h.y) < 0.02 }) }
         var n = NeckParameters(); n.headstock = s.id
         let (m, w) = try NeckModel.build(board: board, neck: n)
         #expect(m.isWatertight && genus(m) == 6, "\(w)")
@@ -186,7 +186,7 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         let g = try #require(shapes.first { $0.id == "builtin.gm4" })
         let r = try #require(shapes.first { $0.id == "builtin.gm4Reverse" })
         // Low E tuner nearest the nut on the bass side; the reverse puts the high E there, on the treble side.
-        #expect(g.holes.first!.center.y > 0 && r.holes.first!.center.y < 0)
+        #expect(g.holes.first!.y > 0 && r.holes.first!.y < 0)
         // Meets the neck's width at the nut end.
         let a = board.taperHalfWidth(at: board.xEnd)
         let chain = try #require(g.chain())
@@ -292,5 +292,46 @@ func flatHeadstockNeverThins(drop: Double, blendProfile: (Double, NeckParameters
         try save(m, "neck-gm4-full\(g > 0 ? "+" : "-")1")
         n.gm4Fullness = 1.5
         #expect(!n.problems(board: board.params).isEmpty)
+    }
+}
+
+/// 6 in line, normal, reverse and mirrored, on two string layouts: every string runs straight on from the board
+/// through the nut and just touches its 6 mm post on the post's inner side, the post nearest the nut taking the
+/// string nearest the tuner edge; the neck still builds closed with all six holes.
+@Test(arguments: ["builtin.gm4", "builtin.gm4Reverse"], [false, true])
+func inlinePostsLineUpWithTheStrings(id: String, mirrored: Bool) throws {
+    let board = FretboardLayout(FretboardParameters())
+    var n = NeckParameters()
+    n.headstock = id
+    n.headstockMirrored = mirrored
+    for wide in [false, true] {
+        var st = StringSpacing()
+        if wide { st.nutEdgeInset = 2.5; st.bridgeSpan = 54 }
+        let shape = HeadstockLibrary.all(board: board, neck: n).first { $0.id == id }!
+        let model = NeckModel(board: board, neck: n, shape: shape, strings: st)
+        let posts = model.shape.holes
+        #expect(posts.count == 6)
+        let side: Double = posts[0].y > 0 ? 1 : -1
+        let scale = board.params.scaleLength
+        let atNut = (1...6).map { st.y(string: $0, fromNut: 0, layout: board) }
+        let order = (1...6).sorted { side * atNut[$0 - 1] > side * atNut[$1 - 1] }
+        for (i, k) in order.enumerated() {
+            // The string line: through the nut and on toward the bridge.
+            let a = SIMD2(board.xNut, atNut[k - 1])
+            let b = SIMD2(board.xNut - scale, st.y(string: k, fromNut: scale, layout: board))
+            let c = SIMD2(board.xEnd + posts[i].x, posts[i].y)
+            let d = simd_normalize(b - a)
+            let off = (c - a).x * d.y - (c - a).y * d.x   // signed distance from the line
+            let want = 3 + st.gauges[k - 1] * 25.4 / 2
+            #expect(abs(abs(off) - want) < 1e-6, "\(id) string \(k) off \(off)")
+            // The post is on the tuner side of its string: the string wraps on its inner side.
+            let yOnLine = a.y + (b.y - a.y) * (c.x - a.x) / (b.x - a.x)
+            #expect((c.y - yOnLine) * side > 0)
+        }
+        var m = model
+        let mesh = try m.mesh()
+        #expect(mesh.isWatertight && genus(mesh) == 6, "\(id) \(m.warnings)")
+        print(id, mirrored, wide, posts.map { String(format: "(%.2f, %.2f)", $0.x, $0.y) }, m.warnings)
+        if !mirrored, !wide { try save(mesh, "neck-posts-\(id)") }
     }
 }

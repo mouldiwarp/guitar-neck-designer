@@ -74,13 +74,8 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     /// and the nut, so the neck is never thinner than the headstock there. Where the curve starts, as a percentage
     /// of the way from the nut back toward the 1st fret (100: from the 1st fret, the most gradual).
     public var headstockBackBlend: Double = 100
-    /// Placement of the shape: along the neck, across it, turn (degrees) and mirror (left-handed shapes).
-    public var headstockOffset: Double = 0
-    public var headstockShift: Double = 0
-    public var headstockRotation: Double = 0
+    /// Mirror the shape across the centre line (left-handed).
     public var headstockMirrored: Bool = false
-    /// Tuner hole diameter, for shapes whose holes don't set their own; drilled through the headstock.
-    public var tunerHoleDiameter: Double = 10.0
     /// Length of neck between the end of the board (or the nut) and where the headstock begins.
     public var nutLedge: Double = 0
 

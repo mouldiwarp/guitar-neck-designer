@@ -29,7 +29,10 @@ public struct NeckModel {
     }
     public private(set) var pockets: [Pocket] = []
 
-    public init(board: FretboardLayout, neck: NeckParameters, shape: HeadstockShape) {
+    /// The strings, as laid out for the markers: an in-line headstock's posts are set from them.
+    public let strings: StringSpacing
+
+    public init(board: FretboardLayout, neck: NeckParameters, shape: HeadstockShape, strings: StringSpacing = StringSpacing()) {
         self.board = board
         self.p = neck
         t = board.params.thickness
@@ -37,10 +40,43 @@ public struct NeckModel {
         x12 = board.fretX(min(12, board.params.fretCount))
         xEnd = board.xEnd
         xBreak = board.xEnd + neck.nutLedge
-        let placed = shape.placed(offset: neck.headstockOffset, shift: neck.headstockShift,
-                                  rotation: neck.headstockRotation, mirrored: neck.headstockMirrored)
-        self.shape = placed
+        self.strings = strings
+        var s = neck.headstockMirrored ? shape.mirrored() : shape
+        if s.inlineTuners { s.holes = Self.posts(s.holes, board: board, strings: strings) }
+        self.shape = s
         pockets = makePockets()
+    }
+
+    // MARK: Tuner posts
+
+    /// In-line posts set so each string runs straight on from the board through the nut and touches its post's
+    /// inner side (the side facing away from the tuner edge), as it does when wound on. `drawn` gives how far
+    /// along each post is (u, from the nut end of the board); the post nearest the nut takes the string nearest
+    /// the tuner edge. Returns post centres in the same (u, v) frame.
+    static func posts(_ drawn: [P], board L: FretboardLayout, strings: StringSpacing) -> [P] {
+        let n = min(drawn.count, strings.gauges.count)
+        guard n > 0 else { return drawn }
+        let along = drawn.sorted { $0.x < $1.x }
+        let side: Double = along[0].y >= 0 ? 1 : -1
+        let scale = L.params.scaleLength
+        // Strings by their place at the nut, outermost on the tuner side first.
+        let order = (1...strings.gauges.count).sorted {
+            side * strings.y(string: $0, fromNut: 0, layout: L) > side * strings.y(string: $1, fromNut: 0, layout: L)
+        }
+        let r = HeadstockShape.tunerHoleDiameter / 2
+        var out = along
+        for i in 0..<n {
+            let k = order[i]
+            let y0 = strings.y(string: k, fromNut: 0, layout: L)
+            let slope = -(strings.y(string: k, fromNut: scale, layout: L) - y0) / scale   // dy/dx toward the headstock
+            let x = L.xEnd + along[i].x
+            let q = P(x, y0 + slope * (x - L.xNut))
+            var nrm = simd_normalize(P(-slope, 1))
+            if nrm.y * side < 0 { nrm = -nrm }
+            let c = q + nrm * (r + strings.gauges[k - 1] * Units.mmPerInch / 2)
+            out[i] = P(c.x - L.xEnd, c.y)
+        }
+        return out
     }
 
     // MARK: Small helpers
@@ -273,7 +309,17 @@ public struct NeckModel {
         warnings = []
 
         guard let chainUV = shape.chain() else {
-            throw BuildError.headstock("The headstock shape “\(shape.name)” does not reach the nut end: move it back.")
+            throw BuildError.headstock("The headstock shape “\(shape.name)” does not reach the nut end.")
+        }
+        // Wood round each tuner hole: none is an error (the hole breaks the edge), under 3 mm a warning.
+        for (i, h) in shape.holes.enumerated() where h.x > 0 {
+            let inside = Geometry2D.contains(shape.outline, h)
+            let wall = Geometry2D.ringDistance(shape.outline, h) - HeadstockShape.tunerHoleDiameter / 2
+            if !inside || wall < 0.5 {
+                throw BuildError.headstock(String(format: "Tuner hole %d breaks the edge of the headstock (%.1f mm of wood): the strings are too far out for this shape.", i + 1, inside ? wall : -wall))
+            } else if wall < 3 {
+                warnings.append(String(format: "Tuner hole %d has only %.1f mm of wood to the headstock edge.", i + 1, wall))
+            }
         }
         let chain = chainUV.map { P(xEnd + $0.x, $0.y) }
         let hwEnd = board.taperHalfWidth(at: xEnd)
@@ -342,9 +388,9 @@ public struct NeckModel {
         if strip != nil, xm > xEnd + 1e-9 { head += [P(xEnd, ym), P(xm, ym), P(xm, -ym), P(xEnd, -ym)] }
         let outer = Outline.path(head + [head[0]], step: step)
         var holes: [[P]] = []
-        for h in shape.holes where h.center.x > 0 {
-            let d = h.diameter ?? p.tunerHoleDiameter
-            holes.append(Outline.arc(P(xEnd + h.center.x, h.center.y), d / 2, 0, -2 * .pi, step: 1.2))
+        let r = HeadstockShape.tunerHoleDiameter / 2
+        for h in shape.holes where h.x > 0 {
+            holes.append(Outline.arc(P(xEnd + h.x, h.y), r, 0, -2 * .pi, step: 0.8))
         }
         S.add("headstock", outer: outer, holes: holes, top: top, bottom: bottom)
 

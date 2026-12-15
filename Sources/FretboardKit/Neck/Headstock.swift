@@ -7,34 +7,27 @@ import simd
 public struct HeadstockShape: Sendable, Equatable, Identifiable {
     public typealias P = SIMD2<Double>
 
-    public struct Hole: Sendable, Equatable {
-        public var center: P
-        /// Diameter from the sketch; nil uses the neck's tuner hole diameter.
-        public var diameter: Double?
-        public init(center: P, diameter: Double? = nil) { self.center = center; self.diameter = diameter }
-    }
+    /// Every tuner hole is 6 mm: the tuner post's diameter, and the end mill that cuts it.
+    public static let tunerHoleDiameter = 6.0
 
     public var id: String
     public var name: String
     public var outline: [P]
-    public var holes: [Hole]
+    /// Tuner post centres.
+    public var holes: [P]
+    /// Six in line along one edge: each post is placed across the headstock so its string runs on straight
+    /// from the board through the nut. The holes as drawn give only how far along each post is.
+    public var inlineTuners: Bool
 
-    public init(id: String, name: String, outline: [P], holes: [Hole] = []) {
-        self.id = id; self.name = name; self.holes = holes
+    public init(id: String, name: String, outline: [P], holes: [P] = [], inlineTuners: Bool = false) {
+        self.id = id; self.name = name; self.holes = holes; self.inlineTuners = inlineTuners
         self.outline = Geometry2D.signedArea(outline) < 0 ? outline.reversed() : outline
     }
 
-    /// The shape moved along (`offset`) and across (`shift`) the neck, turned by `rotation` degrees about the
-    /// origin, and mirrored across the centre line first if asked.
-    public func placed(offset: Double, shift: Double, rotation: Double, mirrored: Bool) -> HeadstockShape {
-        let a = rotation * .pi / 180, c = cos(a), s = sin(a)
-        func tf(_ p: P) -> P {
-            let q = mirrored ? P(p.x, -p.y) : p
-            return P(c * q.x - s * q.y + offset, s * q.x + c * q.y + shift)
-        }
-        var out = HeadstockShape(id: id, name: name, outline: outline.map(tf), holes: holes.map { Hole(center: tf($0.center), diameter: $0.diameter) })
-        if mirrored { out.outline.reverse(); out.outline = Geometry2D.signedArea(out.outline) < 0 ? out.outline.reversed() : out.outline }
-        return out
+    /// The shape mirrored across the centre line (left-handed).
+    public func mirrored() -> HeadstockShape {
+        HeadstockShape(id: id, name: name, outline: outline.map { P($0.x, -$0.y) }, holes: holes.map { P($0.x, -$0.y) },
+                       inlineTuners: inlineTuners)
     }
 
     /// The outline beyond the nut end (u >= 0) as an open path from the treble side of u = 0 round to the bass
@@ -95,7 +88,7 @@ public enum HeadstockLibrary {
     /// 150.5 mm long and 94 mm wide, with 6 mm tuner holes as drawn.
     static func threePlusThree(a: Double, ledge L: Double) -> HeadstockShape {
         HeadstockShape(id: "builtin.threePlusThreeCAD", name: "3+3", outline: cadRing(h33Outline, a: a, ledge: L),
-                       holes: h33Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 6) })
+                       holes: h33Tuners.map { P($0.x + L, $0.y) })
     }
 
     static let h33Tuners: [P] = [P(52.12, -25.27), P(88.62, -15.27), P(125.12, -12.06),
@@ -133,15 +126,14 @@ public enum HeadstockLibrary {
         // From the nut end of the board, as drawn for a 22.5 mm half-width at the nut; the curves that leave the
         // neck edges are moved out (or in) to meet this neck's width, fading away over the first 35 mm.
         let ring = cadRing(gm4Outline, a: a, ledge: L)
-        let holes = gm4Tuners.map { HeadstockShape.Hole(center: P($0.x + L, $0.y), diameter: 7.5) }
-        let normal = HeadstockShape(id: "builtin.gm4", name: "6 Inline", outline: ring, holes: holes)
-        let reverse = HeadstockShape(id: "builtin.gm4Reverse", name: "6 Inline (reverse)",
-                                     outline: ring.map { P($0.x, -$0.y) },
-                                     holes: holes.map { HeadstockShape.Hole(center: P($0.center.x, -$0.center.y), diameter: $0.diameter) })
+        let holes = gm4Tuners.map { P($0.x + L, $0.y) }
+        let normal = HeadstockShape(id: "builtin.gm4", name: "6 Inline", outline: ring, holes: holes, inlineTuners: true)
+        var reverse = normal.mirrored()
+        reverse.id = "builtin.gm4Reverse"; reverse.name = "6 Inline (reverse)"
         return [normal, reverse]
     }
 
-    /// GM4 tuner holes (7.5 mm), 22.6 mm apart along a line parallel to the bass edge.
+    /// GM4 tuner posts as drawn, 22.6 mm apart along the neck (across, they are set from the strings).
     static let gm4Tuners: [P] = [P(35, 20.92), P(57.6, 12.84), P(80.2, 4.76), P(102.8, -3.31), P(125.4, -11.39), P(148, -19.47)]
 
     /// GM4 outline beyond the nut end, from the treble side round the tip to the bass side (u along, v across).
@@ -176,8 +168,8 @@ extension HeadstockLibrary {
 extension NeckModel {
     /// The neck for a board: its mesh and anything worth a warning. Falls back to the first shape if the chosen
     /// headstock is missing (an imported sketch that was deleted, say), and says so.
-    public static func build(board: FretboardLayout, neck: NeckParameters, extra: [HeadstockShape] = [],
-                             maxEdge: Double = 2) throws -> (mesh: IndexedMesh, warnings: [String]) {
+    public static func build(board: FretboardLayout, neck: NeckParameters, strings: StringSpacing = StringSpacing(),
+                             extra: [HeadstockShape] = [], maxEdge: Double = 2) throws -> (mesh: IndexedMesh, warnings: [String]) {
         let shapes = HeadstockLibrary.all(board: board, neck: neck, extra: extra)
         var note: [String] = []
         let shape: HeadstockShape
@@ -185,7 +177,7 @@ extension NeckModel {
             shape = shapes[0]
             note.append("The headstock “\(neck.headstock)” was not found; showing \(shape.name).")
         }
-        var model = NeckModel(board: board, neck: neck, shape: shape)
+        var model = NeckModel(board: board, neck: neck, shape: shape, strings: strings)
         let m = try model.mesh(maxEdge: maxEdge)
         return (m, note + neck.spokeWheelWarnings(board: board.params) + model.warnings)
     }

@@ -14,11 +14,11 @@ final class NeckStore: ObservableObject {
     /// Increments each time a new mesh is applied, so the viewer knows to rebuild.
     @Published private(set) var version = 0
     private var task: Task<Void, Never>?
-    private var lastKey: (FretboardParameters, NeckParameters)?
+    private var lastKey: (FretboardParameters, NeckParameters, StringSpacing)?
 
-    func update(board: FretboardParameters, boardErrors: [String], neck: NeckParameters) {
-        if let k = lastKey, k.0 == board, k.1 == neck, mesh != nil || !errors.isEmpty { return }
-        lastKey = (board, neck)
+    func update(board: FretboardParameters, boardErrors: [String], neck: NeckParameters, strings: StringSpacing) {
+        if let k = lastKey, k.0 == board, k.1 == neck, k.2 == strings, mesh != nil || !errors.isEmpty { return }
+        lastKey = (board, neck, strings)
         task?.cancel()
         guard boardErrors.isEmpty else {
             errors = ["Fix the fretboard in the Designer tab first."]
@@ -32,7 +32,7 @@ final class NeckStore: ObservableObject {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }
             let result = await Task.detached(priority: .userInitiated) { () -> Result<(IndexedMesh, [String]), Error> in
-                Result { try NeckModel.build(board: FretboardLayout(board), neck: neck) }
+                Result { try NeckModel.build(board: FretboardLayout(board), neck: neck, strings: strings) }
             }.value
             if Task.isCancelled { return }
             building = false
@@ -114,10 +114,11 @@ struct NeckView: View {
         .onChange(of: project.neck) { _ in rebuild() }
         .onChange(of: store.meshVersion) { _ in rebuild() }
         .onChange(of: store.errors) { _ in rebuild() }
+        .onChange(of: store.markers.strings) { _ in rebuild() }
     }
 
     private func rebuild() {
-        neckStore.update(board: store.params, boardErrors: store.errors, neck: project.neck)
+        neckStore.update(board: store.params, boardErrors: store.errors, neck: project.neck, strings: store.markers.strings)
     }
 }
 
@@ -259,11 +260,11 @@ struct NeckSetupPanel: View {
                 NumberField(title: "Back curve starts (nut → 1st fret)", value: $project.neck.headstockBackBlend, unit: "%")
                 Text("The back curves down to the headstock's back between the 1st fret and the nut, keeping the neck's rounded section, so it never gets thinner. 100%: from the 1st fret, most gradual.")
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
+                Text(shapes.first { $0.id == project.neck.headstock }?.inlineTuners == true
+                     ? "Tuner holes: 6 mm, for 6 mm posts and a 6 mm end mill. Each post is set across so its string runs straight through the nut, from the string layout in Markers."
+                     : "Tuner holes: 6 mm, for 6 mm posts and a 6 mm end mill, where the shape has them.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 NumberField(title: "Straight past the nut", value: $project.neck.nutLedge)
-                NumberField(title: "Move along", value: $project.neck.headstockOffset)
-                NumberField(title: "Move across", value: $project.neck.headstockShift)
-                NumberField(title: "Turn", value: $project.neck.headstockRotation, unit: "°")
                 LampCheck(text: "Mirror (left-handed)", on: $project.neck.headstockMirrored)
 
                 SectionLabel("Truss rod").padding(.top, 4)
