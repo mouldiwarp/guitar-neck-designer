@@ -187,7 +187,12 @@ struct NeckSetupPanel: View {
                 }
                 NumberField(title: "Thickness", value: $project.neck.headstockThickness)
                 if !project.neck.headstockAngled {
-                    NumberField(title: "Step down from neck", value: $project.neck.headstockDrop)
+                    NumberField(title: "Face below neck face", value: $project.neck.headstockDrop)
+                    if project.neck.headstockDrop > 0 {
+                        NumberField(title: "Step-down curve radius", value: $project.neck.headstockDropRadius)
+                    }
+                    Text("Fender style: the face curves down from the nut end of the board to the headstock face. 9 mm on a 39 mm radius matches the Pedro Bexiga neck.")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim)
                     NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
                 } else {
                     NumberField(title: "Volute", value: $project.neck.voluteHeight)

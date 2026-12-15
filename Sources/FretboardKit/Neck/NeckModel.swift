@@ -69,7 +69,17 @@ public struct NeckModel {
     /// Height of the neck's top: the gluing face, then the headstock face.
     public func topZ(_ x: Double, _ y: Double) -> Double {
         if angled { return -tanA * Self.hinge(x - xBreak, 6) }
-        return -p.headstockDrop * Self.smooth((x - xBreak) / 10)
+        return -Self.stepDown(x - xBreak, drop: p.headstockDrop, radius: p.headstockDropRadius)
+    }
+
+    /// Fender-style step down, `s` past where it starts: a circular arc that leaves the neck face at an angle and
+    /// meets the headstock face tangentially, `drop` lower.
+    static func stepDown(_ s: Double, drop d: Double, radius: Double) -> Double {
+        guard d > 0, s > 0 else { return 0 }
+        let r = max(radius, d)
+        let len = (r * r - (r - d) * (r - d)).squareRoot()
+        guard s < len else { return d }
+        return d - r + (r * r - (len - s) * (len - s)).squareRoot()
     }
 
     /// Half-width of the neck's carve at x (the board's outline, continued past the nut end).
@@ -131,7 +141,9 @@ public struct NeckModel {
             pw = pr
         }
         let k = 8 * min(1, 4 * min(c, pw))
-        return Self.smax(neck * c, plate, k)
+        let d = Self.smax(neck * c, plate, k)
+        // Never let the stepped-down face come through the back: keep at least the shoulder's wood under it.
+        return angled ? d : max(d, -topZ(x, y) + max(0.5, p.shoulder))
     }
 
     public func bottomZ(_ x: Double, _ y: Double) -> Double { -depth(x, y) }

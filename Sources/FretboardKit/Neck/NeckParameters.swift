@@ -43,8 +43,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     /// Angled headstocks: the angle back from the neck plane, degrees. Kept while flat, so switching back restores it.
     public var headstockAngle: Double = 13
     public var headstockThickness: Double = 14.5
-    /// Flat headstocks only: how far the face drops below the gluing face (string trees still needed).
-    public var headstockDrop: Double = 0
+    /// Flat headstocks only: how far the face drops below the gluing face, Fender style (9 mm on the Pedro Bexiga
+    /// neck), and the radius of the curve that takes the face down: it leaves the neck face at the nut end of the
+    /// board (plus any straight past the nut) and meets the headstock face tangentially.
+    public var headstockDrop: Double = 9
+    public var headstockDropRadius: Double = 39
     /// Length of the curve from the carve into the headstock.
     public var headstockTransition: Double = 35.0
     /// Angled headstocks: extra depth of the volute behind the nut; 0 for none.
@@ -61,7 +64,7 @@ public struct NeckParameters: Codable, Equatable, Sendable {
     public var tunerMarkDiameter: Double = 4.0
     public var tunerMarkDepth: Double = 2.0
     /// Length of neck between the end of the board (or the nut) and where the headstock begins.
-    public var nutLedge: Double = 5.0
+    public var nutLedge: Double = 0
 
     // MARK: Truss rod and reinforcement
 
@@ -97,6 +100,11 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if !(1.2...5).contains(shapeFirstFret) || !(1.2...5).contains(shapeTwelfthFret) { e.append("Profile shape must be between 1.2 (V) and 5 (square).") }
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }
+        if !headstockAngled {
+            if !(0...20).contains(headstockDrop) { e.append("The headstock step-down must be between 0 and 20 mm.") }
+            if headstockDrop > 0, headstockDropRadius < headstockDrop { e.append("The step-down curve radius must be at least the step-down.") }
+        }
+        if nutLedge < 0 { e.append("The straight past the nut can't be negative.") }
         if headstockAngled, !(1...20).contains(headstockAngle) { e.append("Headstock angle must be between 1 and 20 degrees.") }
         if headstockAngled, tunerMarkDepth > 0 {
             if !(1...12).contains(tunerMarkDiameter) { e.append("The tuner marking bit must be between 1 and 12 mm.") }

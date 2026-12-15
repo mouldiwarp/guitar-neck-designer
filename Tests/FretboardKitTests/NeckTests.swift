@@ -99,3 +99,30 @@ func headstockThickness(angled: Bool, angle: Double) {
     #expect(abs(removed - Double(s.holes.count) * each) < 0.03 * Double(s.holes.count) * each, "removed \(removed)")
     try save(m, "neck-angled-marks")
 }
+
+/// The flat headstock steps down like the Pedro Bexiga FreeCAD neck: the face leaves the neck face at the nut end of
+/// the board on a 39 mm arc and runs into the headstock face 9 mm lower, tangentially, about 24.9 mm on.
+@Test func flatHeadstockStepsDownOnAnArc() throws {
+    let board = FretboardLayout(FretboardParameters())
+    let n = NeckParameters()
+    #expect(n.headstockDrop == 9 && n.headstockDropRadius == 39)
+    let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+    let x0 = board.xEnd, len = (39.0 * 39 - 30 * 30).squareRoot()
+    #expect(model.topZ(x0 - 1, 0) == 0)
+    #expect(abs(model.topZ(x0 + len, 0) + 9) < 1e-9)
+    #expect(model.topZ(x0 + 100, 0) == -9)
+    // The FreeCAD STL's face, every 2 mm from 0.5 mm past where the step starts (x = 485.5 there), within 0.1 mm.
+    let measured = [-0.4, -1.9, -3.2, -4.4, -5.4, -6.2, -7.0, -7.6, -8.1, -8.5, -8.7, -8.9, -9.0]
+    for (i, z) in measured.enumerated() {
+        let s = 0.5 + 2 * Double(i)
+        #expect(abs(model.topZ(x0 + s, 0) - z) < 0.1, "\(s): \(model.topZ(x0 + s, 0))")
+    }
+    // Wood under the face everywhere in the step: across the whole headstock outline, not just the middle.
+    for s in stride(from: 0.0, through: 60, by: 1) {
+        for y in stride(from: -45.0, through: 45, by: 1) {
+            #expect(model.topZ(x0 + s, y) - model.bottomZ(x0 + s, y) >= 0.5 - 1e-9)
+        }
+    }
+    // Full thickness under the headstock face.
+    #expect(abs(model.topZ(x0 + 120, 20) - model.bottomZ(x0 + 120, 20) - n.headstockThickness) < 0.05)
+}
