@@ -4,13 +4,6 @@ import Foundation
 /// toward the nut, y across with the bass side positive, z up), its gluing face at z = 0; its width follows the
 /// board's outline. Lengths are in mm; depths "with board" are what a luthier measures: neck plus fretboard.
 public struct NeckParameters: Codable, Equatable, Sendable {
-    public enum Joint: String, Codable, CaseIterable, Sendable {
-        /// Fender style: a square heel screwed into a body pocket, flat headstock.
-        case boltOn
-        /// Gibson style: a tenon glued into a body mortise, usually with an angled headstock.
-        case setNeck
-    }
-
     public enum TrussRod: String, Codable, CaseIterable, Sendable {
         case none
         /// Adjusted from the heel through a spoke wheel under the end of the board.
@@ -18,8 +11,6 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         /// Adjusted from the headstock end, through an access channel behind the nut.
         case headstockAccess
     }
-
-    public var joint: Joint = .boltOn
 
     // MARK: Carve
 
@@ -36,24 +27,22 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     // MARK: Heel
 
-    /// Bolt-on: length of the full-depth heel from the end of the neck. Set neck: length of the heel cap.
+    /// Length of the full-depth (bolt-on) heel from the end of the neck.
     public var heelLength: Double = 76.0
     /// Heel depth with the fretboard.
     public var heelDepth: Double = 32.0
     /// Length of the curve from the carve into the heel.
     public var heelTransition: Double = 45.0
-    /// Set neck only: the tenon past the end of the board, its width and its depth below the board.
-    public var tenonLength: Double = 45.0
-    public var tenonWidth: Double = 40.0
-    public var tenonDepth: Double = 18.0
 
     // MARK: Headstock
 
     /// Id of a shape in the headstock library.
     public var headstock: String = "builtin.paddle"
-    /// Angle back from the neck plane, degrees: 0 for a flat (Fender) headstock, about 14 for a Gibson-style one.
-    public var headstockAngle: Double = 0
-    public var headstockThickness: Double = 14.0
+    /// Angled (tilted back from the neck plane) or flat (Fender style).
+    public var headstockAngled: Bool = false
+    /// Angled headstocks: the angle back from the neck plane, degrees. Kept while flat, so switching back restores it.
+    public var headstockAngle: Double = 13
+    public var headstockThickness: Double = 14.5
     /// Flat headstocks only: how far the face drops below the gluing face (string trees still needed).
     public var headstockDrop: Double = 0
     /// Length of the curve from the carve into the headstock.
@@ -95,26 +84,6 @@ public struct NeckParameters: Codable, Equatable, Sendable {
 
     public init() {}
 
-    /// Typical starting points for each joint.
-    public static func preset(_ joint: Joint) -> NeckParameters {
-        var p = NeckParameters()
-        p.joint = joint
-        switch joint {
-        case .boltOn:
-            break
-        case .setNeck:
-            p.headstockAngle = 14
-            p.headstockThickness = 15.5
-            p.heelLength = 55
-            p.heelDepth = 38
-            p.heelTransition = 60
-            p.trussRod = .headstockAccess
-            p.voluteHeight = 0
-            p.headstock = "builtin.threeAndThree"
-        }
-        return p
-    }
-
     /// Problems that stop the neck being built, in plain words.
     public func problems(board: FretboardParameters) -> [String] {
         var e: [String] = []
@@ -124,7 +93,7 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if !(1.2...5).contains(shapeFirstFret) || !(1.2...5).contains(shapeTwelfthFret) { e.append("Profile shape must be between 1.2 (V) and 5 (square).") }
         if heelDepth < max(depthFirstFret, depthTwelfthFret) { e.append("The heel must be at least as deep as the neck.") }
         if headstockThickness < 8 { e.append("The headstock must be at least 8 mm thick.") }
-        if !(0...20).contains(headstockAngle) { e.append("Headstock angle must be between 0 and 20 degrees.") }
+        if headstockAngled, !(1...20).contains(headstockAngle) { e.append("Headstock angle must be between 1 and 20 degrees.") }
         if trussRod != .none {
             if trussRodDepth >= depthFirstFret - t - 4 { e.append("The truss rod channel leaves less than 4 mm of wood behind it at the 1st fret.") }
             if carbonSlots == 1 { e.append("A single centre carbon rod would cut through the truss rod: use two, or no truss rod.") }
@@ -132,7 +101,6 @@ public struct NeckParameters: Codable, Equatable, Sendable {
         if carbonSlots == 2, carbonSpacing - carbonWidth < trussRodWidth + 4, trussRod != .none {
             e.append("The carbon slots are too close to the truss rod channel.")
         }
-        if joint == .setNeck, tenonWidth > board.lastFretWidth - 6 { e.append("The tenon must be at least 6 mm narrower than the board at the last fret.") }
         return e
     }
 }

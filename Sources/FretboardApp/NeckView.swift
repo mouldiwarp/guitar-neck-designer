@@ -98,7 +98,8 @@ struct NeckView: View {
                 BigLampButton(title: "EXPORT NECK STL", systemImage: "square.and.arrow.up",
                               enabled: neckStore.mesh != nil && neckStore.errors.isEmpty) {
                     neckStore.exportSTL(name: String(format: "neck_%@_%.0fmm.stl",
-                                                     project.neck.joint == .boltOn ? "bolt-on" : "set", store.params.scaleLength))
+                                                     project.neck.headstockAngled ? String(format: "%.0fdeg", project.neck.headstockAngle) : "flat",
+                                                     store.params.scaleLength))
                 }
             }
             .padding(.horizontal, 14)
@@ -146,18 +147,7 @@ struct NeckSetupPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                SectionLabel("Joint")
-                HStack(spacing: 4) {
-                    ForEach(NeckParameters.Joint.allCases, id: \.self) { j in
-                        LatchButton(title: j == .boltOn ? "BOLT-ON" : "SET NECK", on: project.neck.joint == j) { setJoint(j) }
-                    }
-                }
-                Text(project.neck.joint == .boltOn
-                     ? "Flat heel for a neck pocket; flat headstock stepped down from the nut."
-                     : "Tenon into the body; angled headstock. Choosing this loads typical heel and headstock values.")
-                    .font(.system(size: 10)).foregroundStyle(Theme.dim)
-
-                SectionLabel("Carve").padding(.top, 4)
+                SectionLabel("Carve")
                 NumberField(title: "Depth at 1st fret (with board)", value: $project.neck.depthFirstFret)
                 NumberField(title: "Depth at 12th fret (with board)", value: $project.neck.depthTwelfthFret)
                 NumberField(title: "Shape at 1st fret", value: $project.neck.shapeFirstFret, unit: "")
@@ -171,11 +161,6 @@ struct NeckSetupPanel: View {
                 NumberField(title: "Heel length", value: $project.neck.heelLength)
                 NumberField(title: "Heel depth (with board)", value: $project.neck.heelDepth)
                 NumberField(title: "Heel curve length", value: $project.neck.heelTransition)
-                if project.neck.joint == .setNeck {
-                    NumberField(title: "Tenon length", value: $project.neck.tenonLength)
-                    NumberField(title: "Tenon width", value: $project.neck.tenonWidth)
-                    NumberField(title: "Tenon depth", value: $project.neck.tenonDepth)
-                }
 
                 SectionLabel("Headstock").padding(.top, 4)
                 HStack {
@@ -193,9 +178,15 @@ struct NeckSetupPanel: View {
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 }
-                NumberField(title: "Angle", value: $project.neck.headstockAngle, unit: "°")
+                HStack(spacing: 4) {
+                    LatchButton(title: "FLAT", on: !project.neck.headstockAngled) { project.neck.headstockAngled = false }
+                    LatchButton(title: "ANGLED", on: project.neck.headstockAngled) { project.neck.headstockAngled = true }
+                }
+                if project.neck.headstockAngled {
+                    NumberField(title: "Angle", value: $project.neck.headstockAngle, unit: "°")
+                }
                 NumberField(title: "Thickness", value: $project.neck.headstockThickness)
-                if project.neck.headstockAngle <= 0.01 {
+                if !project.neck.headstockAngled {
                     NumberField(title: "Step down from neck", value: $project.neck.headstockDrop)
                     NumberField(title: "Tuner hole diameter", value: $project.neck.tunerHoleDiameter)
                 } else {
@@ -262,19 +253,6 @@ struct NeckSetupPanel: View {
             }
             .padding(.top, 4)
         }
-    }
-
-    /// Switches the joint and loads that joint's heel and headstock values, keeping the carve.
-    private func setJoint(_ j: NeckParameters.Joint) {
-        guard project.neck.joint != j else { return }
-        let old = project.neck
-        var n = NeckParameters.preset(j)
-        n.depthFirstFret = old.depthFirstFret; n.depthTwelfthFret = old.depthTwelfthFret
-        n.shapeFirstFret = old.shapeFirstFret; n.shapeTwelfthFret = old.shapeTwelfthFret
-        n.asymmetry = old.asymmetry; n.shoulder = old.shoulder
-        n.carbonSlots = old.carbonSlots; n.carbonWidth = old.carbonWidth; n.carbonDepth = old.carbonDepth
-        n.carbonSpacing = old.carbonSpacing; n.carbonEndGap = old.carbonEndGap
-        project.neck = n
     }
 }
 

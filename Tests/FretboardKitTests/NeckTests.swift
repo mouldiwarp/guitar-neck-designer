@@ -20,23 +20,25 @@ private func save(_ m: IndexedMesh, _ name: String) throws {
     try STLWriter.binary(m).write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".stl"))
 }
 
-/// Every joint, truss rod and headstock shape builds a closed, sensible solid.
-@Test(arguments: [NeckParameters.Joint.boltOn, .setNeck])
-func neckBuildsWatertight(joint: NeckParameters.Joint) throws {
+/// Flat and angled headstocks, with every shape, build a closed, sensible solid.
+@Test(arguments: [false, true])
+func neckBuildsWatertight(angled: Bool) throws {
     let board = FretboardLayout(FretboardParameters())
-    var n = NeckParameters.preset(joint)
+    var n = NeckParameters()
+    n.headstockAngled = angled
     n.carbonSlots = 2
+    let kind = angled ? "angled" : "flat"
     for s in shapes(board, n) {
         n.headstock = s.id
         var model = NeckModel(board: board, neck: n, shape: s)
         let t0 = Date()
         let m = try model.mesh()
-        print(joint, s.id, "triangles", m.triangles.count, "time", Date().timeIntervalSince(t0), "warnings", model.warnings)
-        #expect(m.isWatertight, "\(joint) \(s.id)")
+        print(kind, s.id, "triangles", m.triangles.count, "time", Date().timeIntervalSince(t0), "warnings", model.warnings)
+        #expect(m.isWatertight, "\(kind) \(s.id)")
         // The only holes through the neck are the tuner holes (none in an angled headstock).
-        #expect(genus(m) == (n.headstockAngle > 0 ? 0 : s.holes.count), "\(joint) \(s.id) genus \(genus(m))")
-        #expect(m.volume > 100_000 && m.volume < 600_000, "\(joint) \(s.id) volume \(m.volume)")
-        try save(m, "neck-\(joint.rawValue)-\(s.id)")
+        #expect(genus(m) == (angled ? 0 : s.holes.count), "\(kind) \(s.id) genus \(genus(m))")
+        #expect(m.volume > 100_000 && m.volume < 600_000, "\(kind) \(s.id) volume \(m.volume)")
+        try save(m, "neck-\(kind)-\(s.id)")
     }
     try save(MeshBuilder.build(board), "board")
 }
@@ -53,14 +55,19 @@ func neckBuildsWatertight(joint: NeckParameters.Joint) throws {
     #expect(abs(model.depth(2, 0) + t - n.heelDepth) < 0.01)
 }
 
-/// The headstock is the set thickness, flat or angled.
-@Test func headstockThickness() {
+/// The headstock is the set thickness (14.5 mm by default), flat or at any angle; flat ignores the angle.
+@Test(arguments: [(false, 13.0), (true, 7.0), (true, 13.0), (true, 17.0)])
+func headstockThickness(angled: Bool, angle: Double) {
     let board = FretboardLayout(FretboardParameters())
-    for joint in NeckParameters.Joint.allCases {
-        let n = NeckParameters.preset(joint)
-        let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
-        let x = model.xBreak + 120
-        let th = (model.topZ(x, 30) - model.bottomZ(x, 30)) * cos(n.headstockAngle * .pi / 180)
-        #expect(abs(th - n.headstockThickness) < 0.05, "\(joint) thickness \(th)")
-    }
+    var n = NeckParameters()
+    #expect(n.headstockThickness == 14.5)
+    n.headstockAngled = angled
+    n.headstockAngle = angle
+    let model = NeckModel(board: board, neck: n, shape: shapes(board, n)[0])
+    let x = model.xBreak + 120
+    let th = (model.topZ(x, 30) - model.bottomZ(x, 30)) * cos((angled ? angle : 0) * .pi / 180)
+    #expect(abs(th - n.headstockThickness) < 0.05, "angled \(angled) \(angle)° thickness \(th)")
+    // The face drops away behind the nut by the angle, or stays flat.
+    let drop = model.topZ(model.xBreak + 100, 0) - model.topZ(model.xBreak + 50, 0)
+    #expect(abs(drop + (angled ? 50 * tan(angle * .pi / 180) : 0)) < 0.05, "drop \(drop)")
 }

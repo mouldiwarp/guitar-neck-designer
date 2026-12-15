@@ -37,8 +37,8 @@ public struct NeckModel {
         x12 = board.fretX(min(12, board.params.fretCount))
         xEnd = board.xEnd
         xBreak = board.xEnd + neck.nutLedge
-        angled = neck.headstockAngle > 0.01
-        let a = neck.headstockAngle * .pi / 180
+        angled = neck.headstockAngled
+        let a = neck.headstockAngled ? neck.headstockAngle * .pi / 180 : 0
         tanA = tan(a); cosA = cos(a)
         let placed = shape.placed(offset: neck.headstockOffset, shift: neck.headstockShift,
                                   rotation: neck.headstockRotation, mirrored: neck.headstockMirrored)
@@ -100,19 +100,13 @@ public struct NeckModel {
     func heelDepth(_ x: Double, _ y: Double) -> Double {
         let hw = carveHalfWidth(x)
         let hd = p.heelDepth - t
-        switch p.joint {
-        case .boltOn:
-            let rc = min(8, hd / 2)
-            let e = abs(y) - (hw - rc)
-            return e > 0 ? hd - rc + max(0, rc * rc - e * e).squareRoot() : hd
-        case .setNeck:
-            return Self.superellipse(y, hw: hw, depth: hd, n: 3, shoulder: max(0.5, p.shoulder))
-        }
+        let rc = min(8, hd / 2)
+        let e = abs(y) - (hw - rc)
+        return e > 0 ? hd - rc + max(0, rc * rc - e * e).squareRoot() : hd
     }
 
     /// Depth of the back below z = 0 (positive).
     public func depth(_ x: Double, _ y: Double) -> Double {
-        if x < 0 { return p.tenonDepth }
         let carve = carveDepth(x, y)
         // Heel: full depth up to heelLength, an S-curve back to the carve over heelTransition.
         let ht = (x - p.heelLength) / max(1, p.heelTransition)
@@ -207,17 +201,11 @@ public struct NeckModel {
         }
     }
 
-    /// The solid: the neck body, the strip of cut features down its middle, and the tenon.
+    /// The solid: the neck body, and the strip of cut features down its middle.
     public mutating func solid(step: Double = 2) throws -> LayeredSolid {
         let probs = p.problems(board: board.params)
         if !probs.isEmpty { throw BuildError.problems(probs) }
         warnings = []
-        if p.joint == .setNeck {
-            let side = depth(0, p.tenonWidth / 2)
-            if side < p.tenonDepth + 1 {
-                throw BuildError.problems([String(format: "The tenon is deeper than the heel at its sides (%.1f mm there): make it narrower or shallower.", side)])
-            }
-        }
 
         guard let chainUV = shape.chain() else {
             throw BuildError.headstock("The headstock shape “\(shape.name)” does not reach the nut end: move it back.")
@@ -317,11 +305,6 @@ public struct NeckModel {
             }
         }
 
-        if p.joint == .setNeck {
-            let tw = p.tenonWidth / 2
-            let ten = Outline.path([P(-p.tenonLength, -tw), P(0, -tw), P(0, tw), P(-p.tenonLength, tw), P(-p.tenonLength, -tw)], step: step)
-            S.add("tenon", outer: ten, top: { _, _ in 0 }, bottom: { [self] _, _ in -p.tenonDepth })
-        }
         return S
     }
 
