@@ -23,7 +23,7 @@ enum GCodeHub {
 
     /// The address passed in, else the one in settings, else this Mac.
     static func resolvedAddress(_ override: String? = nil) -> String {
-        let s = (override ?? UserDefaults.standard.string(forKey: urlKey) ?? "").trimmingCharacters(in: .whitespaces)
+        let s = (override ?? AppIdentity.defaults.string(forKey: urlKey) ?? "").trimmingCharacters(in: .whitespaces)
         return s.isEmpty ? defaultURL : s
     }
 
@@ -84,7 +84,7 @@ func sendToGCodeController(_ files: [GCodeHub.File], group: String?) {
         let alert = NSAlert()
         let name = files.count == 1 ? files[0].name : "\(files.count) files"
         do {
-            try await GCodeHub.send(files, source: "Fretboard Modeller", group: group)
+            try await GCodeHub.send(files, source: AppIdentity.header, group: group)
             alert.messageText = "Sent to SwarfGRBL"
             alert.informativeText = files.count == 1 ? "\(name) is in the controller's library, ready to run."
                 : "\(name) are in the controller's library as \"\(group ?? "")\", in the order to run them."

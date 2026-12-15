@@ -36,6 +36,16 @@ final class ZoomSCNView: SCNView {
     override func mouseDown(with event: NSEvent) { userMoved = true; super.mouseDown(with: event) }
     func resetUserMoved() { userMoved = false }
 
+    /// Look through `camera` again, orbiting about `target`. Orbiting by hand makes SceneKit switch to a free camera
+    /// of its own, so a view button has to take the view back, or it moves a camera nobody is looking through.
+    func useCamera(_ camera: SCNNode, target: SCNVector3) {
+        defaultCameraController.stopInertia()
+        pointOfView = camera
+        defaultCameraController.pointOfView = camera
+        defaultCameraController.target = target
+        zoomTarget = target
+    }
+
     private func zoom(by factor: CGFloat) {
         guard let node = pointOfView else { return }
         let p = node.worldPosition, t = zoomTarget
@@ -349,8 +359,8 @@ struct ModelViewer: NSViewRepresentable {
             func world(_ p: SIMD3<Double>) -> SCNVector3 { SCNVector3(p.x, p.z, -p.y) }
             let eye = center + dir * dist
             cameraNode.position = world(eye)
-            view?.zoomTarget = world(center)
             cameraNode.look(at: world(center), up: world(upModel), localFront: SCNVector3(0, 0, -1))
+            view?.useCamera(cameraNode, target: world(center))
         }
 
         // MARK: Picking

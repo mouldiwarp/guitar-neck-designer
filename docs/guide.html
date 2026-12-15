@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Fretboard Modeller – User Guide</title>
+<!doctype html><html><head><meta charset="utf-8"><title>Neck Modeller – User Guide</title>
 <style>
 @page{size:A4;margin:16mm 15mm}
 body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1d1d1f;font-size:10.5pt;line-height:1.45}
@@ -10,19 +10,22 @@ code{font-family:Menlo,monospace;font-size:9pt;background:#f2f2f2;padding:0 1mm}
 .note{background:#fbf5e4;border-left:3px solid #c5a059;padding:2mm 3mm;margin:3mm 0;break-inside:avoid}
 .pb{break-before:page}.sub{color:#666;font-size:11pt}
 </style></head><body>
-<h1>Fretboard Modeller</h1><div class="sub">User guide – design a fretboard, machine it, and cut the fret slots</div>
+<h1>Neck Modeller</h1><div class="sub">User guide – design a fretboard and a matching neck, machine the board, and cut the fret slots. Version 2.0 (formerly Fretboard Modeller 1.0).</div>
 
 <h2>1. Overview</h2>
-<p>Fretboard Modeller has four tools that share one set of board dimensions:</p>
+<p>Neck Modeller has seven tabs that share one set of board dimensions; the neck is a separate part built to match the board:</p>
 <table><tr><th>Tool</th><th>Opened from</th><th>Produces</th></tr>
-<tr><td><b>Designer</b></td><td>Tab 1 (⌘1)</td><td>3D fretboard, measurements, binary <code>.stl</code> (mm)</td></tr>
+<tr><td><b>Fretboard Designer</b></td><td>Tab 1 (⌘1)</td><td>3D fretboard, measurements, binary <code>.stl</code> (mm)</td></tr>
 <tr><td><b>Markers</b></td><td>Tab 2 (⌘2)</td><td>Fret dots and a traced 12th-fret inlay in the model, plus their own G-code files</td></tr>
 <tr><td><b>Toolpath</b></td><td>Tab 3 (⌘3)</td><td>G-code (<code>.nc</code>) for GRBL or Duet machines, with animated playback</td></tr>
-<tr><td><b>Fret Template</b></td><td>Tab 4 (⌘4)</td><td>Marker-hole G-code for the chop-saw fret slot jig</td></tr></table>
-<p>Launch it from Spotlight (⌘ Space, “Fretboard Modeller”) after running <code>./make_app.sh</code>. The four tools are tabs along the top of the one window (⌘1 Designer, ⌘2 Markers, ⌘3 Toolpath, ⌘4 Fret Template). Toolpath is unavailable while the Designer inputs are invalid.</p>
-<p><b>Projects:</b> File › New Project (⌘N), Open… (⌘O), Save (⌘S) and Save As… (⇧⌘S) work with <code>.fretboard</code> files, which hold the board dimensions, CNC settings, markers, marker job settings and the inlay image itself. The project name is shown in the header; an amber dot (and “Edited” in the window title) means unsaved changes, and New, Open and Quit ask before discarding them. Generated toolpaths are not saved; press GENERATE again after opening.</p>
+<tr><td><b>Neck Designer</b></td><td>Tab 4 (⌘4)</td><td>3D neck matching the board: carve, heel, headstock, truss rod, carbon slots, cross-section, STL</td></tr>
+<tr><td><b>Fret Template</b></td><td>Tab 5 (⌘5)</td><td>Marker-hole G-code for the chop-saw fret slot jig</td></tr>
+<tr><td><b>Fretboard Defaults</b></td><td>Tab 6 (⌘6)</td><td>Starting values for the board, CNC jobs and machine</td></tr>
+<tr><td><b>Neck Defaults</b></td><td>Tab 7 (⌘7)</td><td>Starting values for the neck; values taken from the board shown locked</td></tr></table>
+<p>Launch it from Spotlight (⌘ Space, “Neck Modeller”) after running <code>./make_app.sh</code>. The tabs run along the top of the one window (⌘1 to ⌘7). Toolpath is unavailable while the Fretboard Designer inputs are invalid. On first launch it copies the saved defaults of Fretboard Modeller 1.x, if present, and opens its <code>.fretboard</code> projects; the 1.x app and its files are not changed.</p>
+<p><b>Projects:</b> File › New Project (⌘N), Open… (⌘O), Save (⌘S) and Save As… (⇧⌘S) work with <code>.fretboard</code> files, which hold the board dimensions, the neck, CNC settings, markers, marker job settings and the inlay image itself. The project name is shown in the header; an amber dot (and “Edited” in the window title) means unsaved changes, and New, Open and Quit ask before discarding them. Generated toolpaths are not saved; press GENERATE again after opening.</p>
 
-<h2>2. Designer</h2>
+<h2>2. Fretboard Designer</h2>
 <img src="img/designer.png">
 <h3>Inputs</h3>
 <table><tr><th>Field</th><th>Meaning</th></tr>
@@ -76,11 +79,26 @@ code{font-family:Menlo,monospace;font-size:9pt;background:#f2f2f2;padding:0 1mm}
 <h3>Playback</h3>
 <p>Play the run at 1×, 10×, 50×, 200× or 1000× with the slider; the cutter and live X/Y/Z/feed readout follow the path. Views: 3D / TOP / SIDE; toggle RAPIDS and BOARD. Path colours: gold = rough surface, amber = rough outline, blue = finish surface, green = finish outline. Playback shows the cutter path, not material removal.</p>
 <h3>G-code format</h3>
-<p><b>Fender-style nut.</b> The Toolpath tab adds a second job that cuts the nut channel at the 0 fret: a flat-bottomed slot as wide as the bit (default 4 mm compression bit) running from the 0 fret toward the end of the board, 3 mm deep by default in very light 0.5 mm passes that run at least one bit width past each board edge, to avoid lips and splits. It crosses the whole board and runs out into the cleared trench at both ends, so run it <b>after the board job and a tool change</b>, re-probing Z on the top of the blank. Export gives two files, <code>_1_board.nc</code> and <code>_2_nut_slot.nc</code>; SEND passes both to SwarfGRBL as a group in run order. The preview and run time include both jobs; the slot settings are in the Toolpath tab and on the Defaults page. The <b>NUT SLOT</b> button (Designer bottom bar, Toolpath playback bar; Fender only) shows or hides a salmon highlight of the channel on the board and, in the Toolpath view, the slot's whole toolpath before playback reaches it.</p>
+<p><b>Fender-style nut.</b> The Toolpath tab adds a second job that cuts the nut channel at the 0 fret: a flat-bottomed slot as wide as the bit (default 4 mm compression bit) running from the 0 fret toward the end of the board, 3 mm deep by default in very light 0.5 mm passes that run at least one bit width past each board edge, to avoid lips and splits. It crosses the whole board and runs out into the cleared trench at both ends, so run it <b>after the board job and a tool change</b>, re-probing Z on the top of the blank. Export gives two files, <code>_1_board.nc</code> and <code>_2_nut_slot.nc</code>; SEND passes both to SwarfGRBL as a group in run order. The preview and run time include both jobs; the slot settings are in the Toolpath tab and on the Fretboard Defaults page. The <b>NUT SLOT</b> button (Fretboard Designer bottom bar, Toolpath playback bar; Fender only) shows or hides a salmon highlight of the channel on the board and, in the Toolpath view, the slot's whole toolpath before playback reaches it.</p>
 <p>Pick the G-code dialect in the Toolpath tab: <b>GRBL</b> (any GRBL machine) or <b>Duet / RepRapFirmware</b>. Choosing one loads its machine limits (fast travel, max feed, max spindle speed) and recalculates the feeds, which you can change. The GRBL output uses <code>G94</code> and <code>G54</code>, <code>M3 S&lt;rpm&gt;</code> followed by a 5 second <code>G4</code> spin-up for the VFD spindle, <code>(parenthesis)</code> comments on their own lines, no feed word on rapids, and ends with <code>M5</code> and <code>M2</code>. It runs from a USB sender or an offline controller.</p>
 <p>Duet / RepRapFirmware: <code>G21</code>, <code>G90</code>, <code>G17</code>, explicit <code>G0</code>/<code>G1</code> with feed rates, header comments describing the job, and a section comment per operation. Check the output against your machine's configuration before the first run, and test above the stock.</p>
 
-<h2 class="pb">4. Fret Template</h2>
+<h2 class="pb">4. Neck Designer</h2>
+<img src="img/neck.png">
+<p>The neck is a separate part, modelled from the fretboard's own outline so the two always fit: scale, frets, widths, fretboard thickness, nut style and truss-rod cutout all come from the Fretboard Designer. Depths marked “with board” include the fretboard.</p>
+<table><tr><th>Setting</th><th>What it does</th></tr>
+<tr><td>Carve</td><td>Depth at the 1st and 12th fret and a shape at each (≈1.5 V, 2 C, 2.5 full C, 3.5+ U), shoulder under the board edge, extra bass-side depth. <b>Templates</b> from Fender, Gibson, PRS, Ibanez, Jackson and GM-Guitars (GM4, GM8), or <b>traced</b> curves imported from drawings of a real neck at several frets.</td></tr>
+<tr><td>Cross-section</td><td>Pane beside the 3D view: the profile at frets 1, 5, 7 and 12 with depth, width and bass / treble thickness; slider to scrub along the neck; COMPARE overlays another template.</td></tr>
+<tr><td>Heel</td><td>Body join fret (default 16). The heel is flat from halfway between the fret before the join and the join fret, ready to hand-carve to the body. Heel depth and curve length.</td></tr>
+<tr><td>Headstock</td><td>Flat, 14.5 mm thick by default, stepping down on a concave curve between the nut and the 1st fret. Shapes: 6 Inline, 6 Inline (reverse), 3+3. Tuner holes are 6 mm; on 6 Inline the posts are placed so the strings run straight through the nut.</td></tr>
+<tr><td>Straight past the nut</td><td>Automatic: 5 mm (room for a Les Paul style nut), or 0 with a Fender-style nut slot. Can be set by hand; AUTO restores it.</td></tr>
+<tr><td>Truss rod</td><td>None, spoke wheel at the heel (wider, deeper adjuster end; wheel recess, default 20 mm, warns rather than blocks) or headstock access.</td></tr>
+<tr><td>Carbon fibre</td><td>0–2 slots with width, depth, spacing and end gaps.</td></tr></table>
+<p><b>EXPORT NECK STL</b> writes a watertight mesh in the board's coordinates, ready for CAM (for example SwarfPath, including two-sided cutting). The view buttons (3D, top, side, heel end, nut end) and <b>RE-CENTRE</b> work as in the Fretboard Designer.</p>
+<img src="img/neck-defaults.png">
+<p><b>Neck Defaults</b> (⌘7) holds the starting values for every new project's neck. Values that come from the fretboard are listed with a lock, showing where to change them; they can't be edited there.</p>
+
+<h2 class="pb">5. Fret Template</h2>
 <img src="img/template.png">
 <p>Creates the drilled-hole template used to position a jig for cutting fret slots on a chop saw. Fret positions come from <code>d = L · (1 − 1/2<sup>n/12</sup>)</code>, measured from the nut. Fret 0 is X0 and all holes lie on Y0. The Fender nut channel is not marked on the template: with a Fender-style nut it is machined from the Toolpath tab.</p>
 <table><tr><th>Setting</th><th>Default</th></tr>
@@ -90,13 +108,13 @@ code{font-family:Menlo,monospace;font-size:9pt;background:#f2f2f2;padding:0 1mm}
 <tr><td>Comments</td><td>( ) or ; style</td></tr></table>
 <p>The table lists each fret's distance from the nut and spacing from the previous fret; the preview shows the G-code. <b>EXPORT G-CODE</b> saves <code>fret-slot-template-&lt;scale in&gt;-&lt;frets&gt;.nc</code>. The output is GRBL-style (ends with <code>M30</code>) and starts the spindle (<code>M3 S…</code>, then a spin-up pause) at the machine limits' max spindle speed and stops it with <code>M5</code> at the end. With a manual spindle (max spindle 0 on a non-GRBL machine) it has no spindle commands, so run the drill by hand. Safe Z comes from the machine limits. Holes are at the fret centrelines; no blade-kerf offset is applied.</p>
 
-<h2>5. Building and testing</h2>
+<h2>6. Building and testing</h2>
 <table><tr><td><code>./make_app.sh</code></td><td>Builds the release app and installs it to ~/Applications (Spotlight-launchable).</td></tr>
 <tr><td><code>swift run FretboardApp</code></td><td>Runs from the command line.</td></tr>
 <tr><td><code>swift test</code></td><td>Runs the test suite (see the README for the Command-Line-Tools-only flags).</td></tr></table>
-<h2>6. Troubleshooting</h2>
+<h2>7. Troubleshooting</h2>
 <table><tr><th>Symptom</th><th>Fix</th></tr>
-<tr><td>Status badge red in the designer</td><td>Read the message; e.g. heel narrower than nut, radius too small for the width, or cutout too big.</td></tr>
+<tr><td>Status badge red in the Fretboard Designer</td><td>Read the message; e.g. heel narrower than nut, radius too small for the width, or cutout too big.</td></tr>
 <tr><td>Toolpath says blank is too small / too thin</td><td>Increase the blank size or thickness; see the minimum shown under Min. blank thickness.</td></tr>
 <tr><td>Toolpath “out of date”</td><td>Press GENERATE after changing the board or settings.</td></tr>
 <tr><td>Splitting on one edge</td><td>Switch the outline direction (climb / conventional).</td></tr>

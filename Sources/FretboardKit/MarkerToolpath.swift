@@ -171,7 +171,7 @@ public enum MarkerToolpath {
         let ms = machineSettings(cnc, cutter: s.cutterDiameter, rpm: s.spindleRPM)
         let tp = Toolpath(start: SIMD3(0, 0, cnc.safeZ), moves: mv.moves, settings: ms)
         var h: [String] = []
-        h.append("; Fretboard Modeller - fret marker dots - \(cnc.machine.title)")
+        h.append("; Neck Modeller - fret marker dots - \(cnc.machine.title)")
         h.append("; Work origin: SAME AS THE BOARD JOB - X0 = heel edge of board, Y0 = board centre line, Z0 = \(cnc.zZeroName)")
         h.append(String(format: "; Stock %.2f mm thick (from the board job). Run after surfacing, before the board is released from its tabs.", T))
         h.append(String(format: "; Cutter: %.2f mm flat end mill. %d dots, %.2f mm diameter, %.2f mm deep below the surface at each centre (flat floor).",
@@ -356,7 +356,7 @@ public enum MarkerToolpath {
         if s.origin != .board { ms.zZero = .workpieceTop }   // Z0 is on the board surface at the inlay centre
         let tp = Toolpath(start: SIMD3(0, 0, cnc.safeZ), moves: mv.moves, settings: ms)
         var hd: [String] = []
-        hd.append("; Fretboard Modeller - fret \(m.inlay.fret) inlay pocket - \(cnc.machine.title)")
+        hd.append("; Neck Modeller - fret \(m.inlay.fret) inlay pocket - \(cnc.machine.title)")
         if s.origin == .board {
             hd.append("; Work origin: SAME AS THE BOARD JOB - X0 = heel edge of board, Y0 = board centre line, Z0 = \(cnc.zZeroName)")
             hd.append(String(format: "; Stock %.2f mm thick (from the board job). Run after surfacing, before the board is released from its tabs.", T))

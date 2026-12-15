@@ -8,37 +8,44 @@ extension Notification.Name {
 /// The app's tools. To add a tool, add a case here and fill in its title, icon, shortcut,
 /// content and (optionally) status; the shell, tab bar and View menu pick it up automatically.
 enum AppTab: String, CaseIterable, Identifiable {
-    case designer, markers, toolpath, template, settings
+    // The tab bar shows them in this order.
+    case designer, markers, toolpath, neck, template, settings, neckSettings
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .designer: "Designer"
+        case .designer: "Fretboard Designer"
+        case .neck: "Neck Designer"
         case .markers: "Markers"
         case .toolpath: "Toolpath"
         case .template: "Fret Template"
-        case .settings: "Defaults"
+        case .settings: "Fretboard Defaults"
+        case .neckSettings: "Neck Defaults"
         }
     }
 
     var subtitle: String {
         switch self {
         case .designer: "Parametric fretboard STL"
+        case .neck: "Matching neck STL · beta"
         case .markers: "Fret dots & 12th fret inlay"
         case .toolpath: "G-code · WorkBee Z1+ or FoxAlien XE-Pro Ultra"
         case .template: "Chop-saw jig · marker-hole G-code"
-        case .settings: "Starting values for every setting"
+        case .settings: "Starting values for the fretboard"
+        case .neckSettings: "Starting values for the neck"
         }
     }
 
     var systemImage: String {
         switch self {
         case .designer: "cube.transparent"
+        case .neck: "guitars"
         case .markers: "circle.grid.2x1"
         case .toolpath: "scope"
         case .template: "ruler"
         case .settings: "slider.horizontal.3"
+        case .neckSettings: "slider.vertical.3"
         }
     }
 
@@ -47,8 +54,10 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .designer: "1"
         case .markers: "2"
         case .toolpath: "3"
-        case .template: "4"
-        case .settings: "5"
+        case .neck: "4"
+        case .template: "5"
+        case .settings: "6"
+        case .neckSettings: "7"
         }
     }
 
@@ -63,10 +72,12 @@ enum AppTab: String, CaseIterable, Identifiable {
     @ViewBuilder var content: some View {
         switch self {
         case .designer: DesignerView()
+        case .neck: NeckView()
         case .markers: MarkersView()
         case .toolpath: ToolpathView()
         case .template: FretTemplateView()
         case .settings: SettingsView()
+        case .neckSettings: NeckDefaultsView()
         }
     }
 
@@ -74,9 +85,10 @@ enum AppTab: String, CaseIterable, Identifiable {
     @ViewBuilder var status: some View {
         switch self {
         case .designer: DesignerStatus()
+        case .neck: NeckStatus()
         case .markers: MarkersStatus()
         case .toolpath: ToolpathStatus()
-        case .template, .settings: EmptyView()
+        case .template, .settings, .neckSettings: EmptyView()
         }
     }
 }
@@ -96,7 +108,7 @@ struct AppShell: View {
     /// `--toolpath` or `--inlay-image <file>` start on that tab (development aids).
     static var launchTab: AppTab {
         let a = CommandLine.arguments
-        return a.contains("--settings") ? .settings : a.contains("--toolpath") ? .toolpath : (a.contains("--inlay-image") ? .markers : .designer)
+        return a.contains("--neck-defaults") ? .neckSettings : a.contains("--neck") ? .neck : a.contains("--settings") ? .settings : a.contains("--toolpath") ? .toolpath : (a.contains("--inlay-image") ? .markers : .designer)
     }
 
     var body: some View {
@@ -136,23 +148,34 @@ struct AppShell: View {
         selection = tab
     }
 
+    private func tabs(icons: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases) { tab in
+                TabButton(tab: tab, icon: icons, selected: tab == selection, enabled: tab.isEnabled(store)) { select(tab) }
+            }
+        }
+        .fixedSize()
+    }
+
     private var header: some View {
         HStack(spacing: 14) {
             FretboardGlyph().frame(width: 20, height: 16)
-            Text("FRETBOARD MODELLER").font(Theme.headingBold(15)).tracking(2.5).foregroundStyle(Theme.offwhite)
+            Text(AppIdentity.name.uppercased()).font(Theme.headingBold(15)).tracking(2.5).foregroundStyle(Theme.offwhite)
+                .lineLimit(1).fixedSize()
             HStack(spacing: 4) {
                 Text(project.title).font(Theme.heading(11.5)).foregroundStyle(Theme.text.opacity(0.85)).lineLimit(1)
                 if project.isDirty { LedDot(on: true, color: Theme.amber, size: 6).help("Unsaved changes (⌘S to save)") }
             }
             .frame(maxWidth: 160, alignment: .leading)
-            HStack(spacing: 4) {
-                ForEach(AppTab.allCases) { tab in
-                    TabButton(tab: tab, selected: tab == selection, enabled: tab.isEnabled(store)) { select(tab) }
-                }
+            .fixedSize(horizontal: true, vertical: false)
+            // Tab names are never cut short: in a narrower window the icons go. Each tab's subtitle is its tooltip,
+            // so the tabs never shift when the selection changes.
+            ViewThatFits(in: .horizontal) {
+                tabs(icons: true)
+                tabs(icons: false)
             }
-            Text(selection.subtitle).font(Theme.heading(11.5)).foregroundStyle(Theme.dim)
-            Spacer()
-            selection.status
+            .frame(maxWidth: .infinity, alignment: .leading)
+            selection.status.fixedSize()
         }
         .padding(.horizontal, 14)
         .frame(height: 40)
@@ -163,6 +186,7 @@ struct AppShell: View {
 
 private struct TabButton: View {
     let tab: AppTab
+    var icon = true
     let selected: Bool
     let enabled: Bool
     let action: () -> Void
@@ -170,17 +194,17 @@ private struct TabButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: tab.systemImage).font(.system(size: 11))
-                Text(tab.title.uppercased()).font(Theme.caption(10.5)).tracking(0.8).lineLimit(1)
+                if icon { Image(systemName: tab.systemImage).font(.system(size: 11)) }
+                Text(tab.title.uppercased()).font(Theme.caption(10.5)).tracking(0.8).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, icon ? 10 : 8)
             .frame(minHeight: 24)
             .foregroundStyle(selected ? Theme.obsidian : Theme.text.opacity(enabled ? 0.8 : 0.3))
             .background(LampFace(on: selected, tint: Theme.accent))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(enabled ? tab.title : "\(tab.title) needs a valid model. Fix the Designer inputs first.")
+        .help(enabled ? "\(tab.title): \(tab.subtitle)" : "\(tab.title) needs a valid model. Fix the Fretboard Designer inputs first.")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

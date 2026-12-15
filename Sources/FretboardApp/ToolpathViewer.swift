@@ -229,8 +229,8 @@ struct ToolpathViewer: NSViewRepresentable {
             let dist = (preset == .heelEnd || preset == .nutEnd) && focus == nil ? 220 : d
             func world(_ p: SIMD3<Double>) -> SCNVector3 { SCNVector3(p.x, p.z, -p.y) }
             cameraNode.position = world(center + dir * dist)
-            view?.zoomTarget = world(center)
             cameraNode.look(at: world(center), up: world(up), localFront: SCNVector3(0, 0, -1))
+            view?.useCamera(cameraNode, target: world(center))
         }
     }
 }

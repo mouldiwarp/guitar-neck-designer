@@ -25,10 +25,10 @@ final class ProjectController: ObservableObject {
     /// architecture). It is seeded from the system list the first time.
     private var storedRecents: [String] {
         get {
-            if let s = UserDefaults.standard.stringArray(forKey: Self.recentsKey) { return s }
+            if let s = AppIdentity.defaults.stringArray(forKey: Self.recentsKey) { return s }
             return NSDocumentController.shared.recentDocumentURLs.map(\.path)
         }
-        set { UserDefaults.standard.set(newValue, forKey: Self.recentsKey) }
+        set { AppIdentity.defaults.set(newValue, forKey: Self.recentsKey) }
     }
 
     func refreshRecents() {
@@ -70,6 +70,7 @@ final class ProjectController: ObservableObject {
         p.inlay = markers.inlay
         p.trace = markers.trace
         p.image = markers.imageData.map { .init(name: markers.sourceName, png: $0) }
+        p.neck = neck
         return p
     }
 
@@ -77,19 +78,24 @@ final class ProjectController: ObservableObject {
         markers.restore(image: p.image, trace: p.trace, dots: p.dots, inlay: p.inlay)
         model.params = p.params
         model.markers = p.markers
+        neck = p.neck
         toolpath.settings = p.cnc
         toolpath.clear()
         // An inlay mode with no artwork would show nothing: start from the bundled default, which can be replaced.
         if p.markers.mode.hasInlay && p.image == nil && model.markers.inlay.artwork == nil { markers.useDefaultImage() }
     }
 
-    /// Replaces every setting with the user's defaults, keeping the inlay image and artwork.
+    /// Replaces every setting but the neck with the user's defaults, keeping the inlay image and artwork.
     func applyDefaultsKeepingInlay() {
         var p = AppDefaults.shared.template
         p.image = snapshot().image
         p.markers.inlay.artwork = model.markers.inlay.artwork
+        p.neck = neck
         apply(p)
     }
+
+    /// Replaces the neck's settings with the user's neck defaults.
+    func applyNeckDefaults() { neck = AppDefaults.shared.template.neck }
 
     // MARK: Commands
 
@@ -99,6 +105,11 @@ final class ProjectController: ObservableObject {
         url = nil
         saved = snapshot()
     }
+
+    /// The neck's settings (saved with the project).
+    @Published var neck = NeckParameters()
+    /// Builds the neck mesh for the Neck tab.
+    let neckStore = NeckStore()
 
     func openWithPanel() {
         guard confirmDiscard(action: "opening another project") else { return }

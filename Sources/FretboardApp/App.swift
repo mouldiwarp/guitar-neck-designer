@@ -29,12 +29,13 @@ struct FretboardApp: App {
 
     var body: some Scene {
         // A single window: the tools are tabs inside it (see AppShell.swift).
-        Window("Fretboard Modeller", id: "main") {
+        Window(AppIdentity.name, id: "main") {
             AppShell()
                 .environmentObject(project)
                 .environmentObject(project.model)
                 .environmentObject(project.toolpath)
                 .environmentObject(project.markers)
+                .environmentObject(project.neckStore)
                 .onAppear { delegate.project = project }
         }
         .defaultSize(width: 1560, height: 880)
